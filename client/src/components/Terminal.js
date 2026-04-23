@@ -51,9 +51,19 @@ const Terminal = ({ socketRef, roomId, codeRef }) => {
                     style={{ marginRight: "8px", padding: "0.3rem" }}
                 >
                     <option value="javascript">JavaScript</option>
-                    <option value="python3">Python</option>
+                    <option value="python">Python</option>
                     <option value="cpp">C++</option>
+                    <option value="c">C</option>
                     <option value="java">Java</option>
+                    <option value="go">Go</option>
+                    <option value="rust">Rust</option>
+                    <option value="ruby">Ruby</option>
+                    <option value="php">PHP</option>
+                    <option value="swift">Swift</option>
+                    <option value="typescript">TypeScript</option>
+                    <option value="kotlin">Kotlin</option>
+                    <option value="r">R</option>
+                    <option value="perl">Perl</option>
                     {/* Add more languages as needed */}
                 </select>
 
