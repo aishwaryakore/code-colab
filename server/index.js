@@ -1,3 +1,4 @@
+require("dotenv").config();
 const express = require("express");
 const app = express();
 const http = require("http");
@@ -7,6 +8,9 @@ const server = http.createServer(app);
 const io = new Server(server)
 
 const axios = require("axios");
+
+const CODE_API_URL = "https://api.onlinecompiler.io/api/v2/piston/execute";
+const CODE_API_KEY = process.env.CODE_API_KEY?.trim();
 
 const userSocketMap = {};
 const getAllConnectedClients = (roomId) => {
@@ -60,10 +64,15 @@ io.on("connection", (socket) => {
     });
 
     socket.on("execute-code", async ({ roomId, code, language = "javascript" }) => {
+
+        io.to(roomId).emit("code-running", {
+            username: userSocketMap[socket.id],
+            language,
+        });
+        
         try {
             // Call Piston API
-            console.log("heelo from server")
-            const response = await axios.post("https://emkc.org/api/v2/piston/execute", {
+            const response = await axios.post(CODE_API_URL, {
                 language,
                 version: "*",
                 files: [
@@ -71,7 +80,12 @@ io.on("connection", (socket) => {
                         content: code,
                     },
                 ]
-            });
+            },
+                {
+                    headers: { Authorization: CODE_API_KEY },
+                    timeout: 35000,
+                }
+            );
             const { run } = response.data;
             const outputText = run.output || run.stdout || run.stderr || "";
 

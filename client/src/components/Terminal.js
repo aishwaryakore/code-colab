@@ -3,10 +3,17 @@ import React, { useState, useEffect } from "react";
 const Terminal = ({ socketRef, roomId, codeRef }) => {
     const [output, setOutput] = useState("");
     const [language, setLanguage] = useState("javascript");
+    const [isRunning, setIsRunning] = useState(false);
+    const [runningMessage, setRunningMessage] = useState("");
 
     const runCode = () => {
-        if (!socketRef.current || !codeRef.current) return;
-        
+        if (isRunning || !socketRef.current || !codeRef.current) return;
+
+        // Show the loading state immediately for the person who clicked
+        setOutput("");
+        setRunningMessage("Running code...");
+        setIsRunning(true);
+
         socketRef.current.emit("execute-code", {
             roomId,
             code: codeRef.current,
@@ -15,19 +22,40 @@ const Terminal = ({ socketRef, roomId, codeRef }) => {
     };
 
     useEffect(() => {
-        if (!socketRef.current) return;
-        console.log("soxket: ", socketRef.current)
+        const socket = socketRef.current;
+        if (!socket) return;
+
+        const handleRunning = ({ username, language }) => {
+            setOutput("");
+            setRunningMessage(`${username || "Someone"} is running ${language} code...`);
+            setIsRunning(true);
+        };
 
         const handleOutput = ({ result, error }) => {
             setOutput(result || error || "");
+            setIsRunning(false);
         };
 
-        socketRef.current.on("code-output", handleOutput);
+        socket.on("code-running", handleRunning);
+        socket.on("code-output", handleOutput);
 
         return () => {
-            socketRef.current.off("code-output", handleOutput);
+            socket.off("code-running", handleRunning);
+            socket.off("code-output", handleOutput);
         };
     }, [socketRef]);
+
+    // Stop loading if the server never replies (its own limit is 35 seconds)
+    useEffect(() => {
+        if (!isRunning) return;
+
+        const timer = setTimeout(() => {
+            setIsRunning(false);
+            setOutput("No response from the server. Please try again.");
+        }, 40000);
+
+        return () => clearTimeout(timer);
+    }, [isRunning]);
 
     return (
         <div
@@ -42,12 +70,31 @@ const Terminal = ({ socketRef, roomId, codeRef }) => {
             }}
         >
             <div style={{ marginBottom: "0.5rem" }}>Terminal Output:</div>
-            <pre style={{ whiteSpace: "pre-wrap", wordWrap: "break-word" }}>{output}</pre>
+
+            {isRunning ? (
+                <div
+                    className="d-flex align-items-center mb-3"
+                    role="status"
+                    style={{ color: "#88c0d0" }}
+                >
+                    <span
+                        className="spinner-border spinner-border-sm"
+                        aria-hidden="true"
+                        style={{ marginRight: "8px" }}
+                    />
+                    {runningMessage}
+                </div>
+            ) : (
+                <pre style={{ whiteSpace: "pre-wrap", wordWrap: "break-word" }}>
+                    {output}
+                </pre>
+            )}
 
             <div className="d-flex align-items-center mt-2">
                 <select
                     value={language}
                     onChange={(e) => setLanguage(e.target.value)}
+                    disabled={isRunning}
                     style={{ marginRight: "8px", padding: "0.3rem" }}
                 >
                     <option value="javascript">JavaScript</option>
@@ -69,16 +116,18 @@ const Terminal = ({ socketRef, roomId, codeRef }) => {
 
                 <button
                     onClick={runCode}
+                    disabled={isRunning}
                     style={{
                         backgroundColor: "#88c0d0",
                         border: "none",
                         color: "#2e3440",
                         fontWeight: "bold",
                         padding: "0.5rem 1rem",
-                        cursor: "pointer",
+                        cursor: isRunning ? "not-allowed" : "pointer",
+                        opacity: isRunning ? 0.6 : 1,
                     }}
                 >
-                    Run
+                    {isRunning ? "Running..." : "Run"}
                 </button>
             </div>
         </div>
