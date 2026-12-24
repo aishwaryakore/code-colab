@@ -44,15 +44,21 @@ const Editor = ({ socketRef, roomId, onCodeChange }) => {
 
 
     useEffect(() => {
-        if (socketRef.current) {
-            socketRef.current.on("code-change", ({ code }) => {
-                if (code !== null) {
-                    editorRef.current.setValue(code);
-                }
-            });
-        }
+        const socket = socketRef.current;
+        if (!socket) return;
+
+        const handleCodeChange = ({ code }) => {
+            // skip if nothing changed, so the cursor doesn't jump
+            if (code !== null && code !== editorRef.current.getValue()) {
+                editorRef.current.setValue(code);
+            }
+        };
+
+        socket.on("code-change", handleCodeChange);
+        socket.emit("request-code", { roomId }); // load the saved code
+
         return () => {
-            socketRef.current.off("code-change");
+            socket.off("code-change", handleCodeChange);
         };
     }, [socketRef.current]);
 

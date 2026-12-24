@@ -7,6 +7,7 @@ import { toast } from "react-hot-toast";
 import { FaSignOutAlt } from "react-icons/fa";
 import { FaRegClipboard } from "react-icons/fa";
 import Terminal from './Terminal'
+import VersionHistory from './VersionHistory'
 
 const EditorPage = () => {
     const [members, setMembers] = useState([])
@@ -30,22 +31,25 @@ const EditorPage = () => {
                 toast.error("Socket connection failed, Try again later");
                 navigate("/");
             };
-            socketRef.current.emit('join', {
-                roomId,
-                username: location.state?.username
-            })
+            // runs on the first connection and after every reconnect
+            socketRef.current.on("connect", () => {
+                socketRef.current.emit("join", {
+                    roomId,
+                    username: location.state?.username,
+                });
+            });
+            socketRef.current.on("room-error", ({ message }) => {
+                toast.error(message);
+                navigate("/");
+            });
 
             socketRef.current.on(
                 "joined",
-                ({ clients, username, socketId }) => {
+                ({ clients, username }) => {
                     if (username !== location.state?.username) {
                         toast.success(`${username} joined the room.`);
                     }
                     setMembers(clients)
-                    socketRef.current.emit("sync-code", {
-                        code: codeRef.current,
-                        socketId,
-                    });
                 }
             );
             socketRef.current.on("disconnected", ({ socketId, username }) => {
@@ -109,6 +113,9 @@ const EditorPage = () => {
                         ))}
                     </div>
                     <hr style={{ borderColor: "#4c566a" }} />
+                    {socketRef.current && (
+                        <VersionHistory socketRef={socketRef} roomId={roomId} />
+                    )}
                     <div className="mt-auto mb-3 px-2">
                         <button
                             className="btn w-100 mb-2 d-flex align-items-center justify-content-center"
