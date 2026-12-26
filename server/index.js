@@ -14,6 +14,12 @@ const CODE_API_URL = "https://api.onlinecompiler.io/api/v2/piston/execute";
 const CODE_API_KEY = process.env.CODE_API_KEY?.trim();
 const languageMap = { cpp: "c++", r: "rscript" };
 
+// One color per person, used for their cursor and avatar
+const COLORS = [
+    "#ff79c6", "#8be9fd", "#ffb86c", "#50fa7b",
+    "#bd93f9", "#f1fa8c", "#ff8f80", "#7aa2f7",
+];
+
 const userSocketMap = {};
 const getAllConnectedClients = (roomId) => {
     return Array.from(io.sockets.adapter.rooms.get(roomId) || []).map(
@@ -21,6 +27,7 @@ const getAllConnectedClients = (roomId) => {
             return {
                 socketId,
                 username: userSocketMap[socketId],
+                color: io.sockets.sockets.get(socketId)?.data.color,
             };
         }
     );
@@ -50,6 +57,13 @@ io.on("connection", (socket) => {
             return;
         }
         if (!socket.connected) return; // left while the room was loading
+
+        // give this person a color nobody else in the room is using
+        const others = getAllConnectedClients(roomId);
+        const usedColors = others.map((client) => client.color);
+        socket.data.color =
+            COLORS.find((color) => !usedColors.includes(color)) ||
+            COLORS[others.length % COLORS.length];
 
         userSocketMap[socket.id] = username;
         socket.join(roomId);
@@ -83,6 +97,13 @@ io.on("connection", (socket) => {
         socket.in(roomId).emit("yjs-update", { update });
     });
 
+    // Cursor positions are only passed along, never saved
+    socket.on("cursor-update", ({ roomId, cursorId, update }) => {
+        if (!socket.rooms.has(roomId)) return;
+        socket.data.cursorId = cursorId; // so we can remove it when they leave
+        socket.in(roomId).emit("cursor-update", { update });
+    });
+
     // version history
     socket.on("list-versions", ({ roomId }, ack) =>
         reply(roomId, ack, async () => ({
@@ -113,6 +134,7 @@ io.on("connection", (socket) => {
                 socket.in(roomId).emit("disconnected", {
                     socketId: socket.id,
                     username,
+                    cursorId: socket.data.cursorId,
                 });
 
                 // last person leaving: save the code and free the memory

@@ -119,7 +119,11 @@ const EditorPage = () => {
                             Members
                         </span>
                         {members.map((member) => (
-                            <Client key={member.socketId} username={member.username} />
+                            <Client
+                                key={member.socketId}
+                                username={member.username}
+                                color={member.color}
+                            />
                         ))}
                     </div>
                     <hr style={{ borderColor: "#4c566a" }} />
@@ -169,6 +173,7 @@ const EditorPage = () => {
                         socketRef={socketRef}
                         editorRef={editorRef}
                         roomId={roomId}
+                        user={members.find((m) => m.socketId === socketRef.current?.id)}
                         onCodeChange={(code) => {
                             codeRef.current = code;
                         }}

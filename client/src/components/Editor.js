@@ -7,9 +7,17 @@ import "codemirror/lib/codemirror.css";
 import CodeMirror from "codemirror";
 import * as Y from "yjs";
 import { CodemirrorBinding } from "y-codemirror";
+import {
+    Awareness,
+    applyAwarenessUpdate,
+    encodeAwarenessUpdate,
+    removeAwarenessStates,
+} from "y-protocols/awareness";
+import "./cursors.css";
 
-const Editor = ({ socketRef, editorRef, roomId, onCodeChange }) => {
+const Editor = ({ socketRef, editorRef, roomId, user, onCodeChange }) => {
     const docRef = useRef(null); // this browser's copy of the shared document
+    const awarenessRef = useRef(null); // everyone's name, color and cursor
 
     // Create the editor and connect it to a Yjs document
     useEffect(() => {
@@ -30,23 +38,36 @@ const Editor = ({ socketRef, editorRef, roomId, onCodeChange }) => {
         const doc = new Y.Doc();
         const text = doc.getText("code");
         const undoManager = new Y.UndoManager(text); // undo only your own edits
-        const binding = new CodemirrorBinding(text, editor, null, {
+        const awareness = new Awareness(doc);
+        const binding = new CodemirrorBinding(text, editor, awareness, {
             yUndoManager: undoManager,
         });
         docRef.current = doc;
+        awarenessRef.current = awareness;
 
         return () => {
             binding.destroy();
             undoManager.destroy();
+            awareness.destroy();
             doc.destroy();
             editor.toTextArea();
         };
     }, []);
 
+    // Put your name and color on your cursor
+    useEffect(() => {
+        if (!user) return;
+        awarenessRef.current.setLocalStateField("user", {
+            name: user.username,
+            color: user.color,
+        });
+    }, [user?.username, user?.color]);
+
     // Send and receive changes
     useEffect(() => {
         const socket = socketRef.current;
         const doc = docRef.current;
+        const awareness = awarenessRef.current;
         if (!socket) return;
 
         // Swap missing changes with the server, in both directions
@@ -73,25 +94,59 @@ const Editor = ({ socketRef, editorRef, roomId, onCodeChange }) => {
         const receiveUpdate = ({ update }) =>
             Y.applyUpdate(doc, new Uint8Array(update), "server");
 
-        // After a reconnect, sync again to catch up
+        let lastCursor = null;
+
+        // Your cursor moved: tell everyone
+        const sendCursor = (changes, origin) => {
+            const state = awareness.getLocalState();
+            if (origin === "server" || !state) return;
+
+            // The cursor is cleared when you click outside the editor.
+            // Keep sending the last position so others can still see it.
+            if (state.cursor) lastCursor = state.cursor;
+            const states = new Map([[doc.clientID, { ...state, cursor: lastCursor }]]);
+            const update = encodeAwarenessUpdate(awareness, [doc.clientID], states);
+            socket.emit("cursor-update", { roomId, cursorId: doc.clientID, update });
+        };
+
+        // Someone else's cursor moved: show it
+        const receiveCursor = ({ update }) =>
+            applyAwarenessUpdate(awareness, new Uint8Array(update), "server");
+
+        // Someone left: remove their cursor
+        const removeCursor = ({ cursorId }) =>
+            removeAwarenessStates(awareness, [cursorId], "server");
+
+        // Send your cursor again, so people who just joined can see it
+        const announceCursor = () =>
+            awareness.setLocalState({ ...awareness.getLocalState() });
+
         const handleJoined = ({ socketId }) => {
-            if (socketId === socket.id) sync();
+            if (socketId === socket.id) sync(); // you reconnected: catch up
+            announceCursor();
         };
 
         doc.on("update", sendUpdate);
         socket.on("yjs-update", receiveUpdate);
         socket.on("joined", handleJoined);
+        awareness.on("update", sendCursor);
+        socket.on("cursor-update", receiveCursor);
+        socket.on("disconnected", removeCursor);
         sync();
+        announceCursor();
 
         return () => {
             doc.off("update", sendUpdate);
             socket.off("yjs-update", receiveUpdate);
             socket.off("joined", handleJoined);
+            awareness.off("update", sendCursor);
+            socket.off("cursor-update", receiveCursor);
+            socket.off("disconnected", removeCursor);
         };
     }, [socketRef.current]);
 
     return (
-        <div style={{ height: "600%" }}>
+        <div className="editor-area" style={{ height: "600%" }}>
             <textarea id="realtimeEditor"></textarea>
         </div>
     )
