@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { toast } from "react-hot-toast";
 
 const Terminal = ({ socketRef, roomId, codeRef }) => {
     const [output, setOutput] = useState("");
@@ -10,15 +11,19 @@ const Terminal = ({ socketRef, roomId, codeRef }) => {
         if (isRunning || !socketRef.current || !codeRef.current) return;
 
         // Show the loading state immediately for the person who clicked
-        setOutput("");
         setRunningMessage("Running code...");
         setIsRunning(true);
 
-        socketRef.current.emit("execute-code", {
-            roomId,
-            code: codeRef.current,
-            language,
-        });
+        socketRef.current.emit(
+            "execute-code",
+            { roomId, code: codeRef.current, language },
+            ({ error, busy }) => {
+                if (!error) return;
+                toast.error(error, { id: "run-limit" });
+                // if the room is busy, keep showing that code is running
+                if (!busy) setIsRunning(false);
+            }
+        );
     };
 
     useEffect(() => {

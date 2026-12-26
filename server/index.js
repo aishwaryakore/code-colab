@@ -6,6 +6,7 @@ const { Server } = require("socket.io");
 const axios = require("axios");
 const { initDb } = require("./db");
 const store = require("./roomStore");
+const { startRun, finishRun } = require("./runLimiter");
 
 const server = http.createServer(app);
 const io = new Server(server);
@@ -13,6 +14,16 @@ const io = new Server(server);
 const CODE_API_URL = "https://api.onlinecompiler.io/api/v2/piston/execute";
 const CODE_API_KEY = process.env.CODE_API_KEY?.trim();
 const languageMap = { cpp: "c++", r: "rscript" };
+
+// Identify people by IP address, so refreshing the page doesn't reset their limit.
+// Behind a hosting provider's proxy, the real address is in a header.
+const getAddress = (socket) => {
+    const forwarded = socket.handshake.headers["x-forwarded-for"];
+    if (process.env.TRUST_PROXY === "true" && forwarded) {
+        return forwarded.split(",").pop().trim();
+    }
+    return socket.handshake.address;
+};
 
 // One color per person, used for their cursor and avatar
 const COLORS = [
@@ -148,7 +159,13 @@ io.on("connection", (socket) => {
         delete userSocketMap[socket.id];
     });
 
-    socket.on("execute-code", async ({ roomId, code, language = "javascript" }) => {
+    socket.on("execute-code", async ({ roomId, code, language = "javascript" }, ack) => {
+        if (typeof ack !== "function" || !socket.rooms.has(roomId)) return;
+
+        const rejected = startRun(getAddress(socket), roomId, code);
+        if (rejected) return ack(rejected); // only the person who clicked sees this
+        ack({ started: true });
+
         io.to(roomId).emit("code-running", {
             username: userSocketMap[socket.id],
             language,
@@ -176,7 +193,10 @@ io.on("connection", (socket) => {
                 error: run.stderr,
             });
         } catch (err) {
-            io.to(roomId).emit("code-output", { error: err.message });
+            const message = err.response?.data?.message || err.message;
+            io.to(roomId).emit("code-output", { error: message });
+        } finally {
+            finishRun(roomId); // the room can run code again
         }
     });
 });
