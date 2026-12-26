@@ -16,13 +16,11 @@ const CODE_API_KEY = process.env.CODE_API_KEY?.trim();
 const languageMap = { cpp: "c++", r: "rscript" };
 
 // Identify people by IP address, so refreshing the page doesn't reset their limit.
-// Behind a hosting provider's proxy, the real address is in a header.
+// Hosting providers put the visitor's real address in the header named here.
+const IP_HEADER = process.env.CLIENT_IP_HEADER?.trim().toLowerCase();
 const getAddress = (socket) => {
-    const forwarded = socket.handshake.headers["x-forwarded-for"];
-    if (process.env.TRUST_PROXY === "true" && forwarded) {
-        return forwarded.split(",").pop().trim();
-    }
-    return socket.handshake.address;
+    const value = IP_HEADER && socket.handshake.headers[IP_HEADER];
+    return value ? value.split(",").pop().trim() : socket.handshake.address;
 };
 
 // One color per person, used for their cursor and avatar
