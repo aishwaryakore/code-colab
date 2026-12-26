@@ -1,7 +1,8 @@
+const Y = require("yjs");
 const { pool } = require("./db");
 
 const SAVE_DELAY = 2000; // save at most once every 2 seconds per room
-const rooms = new Map(); // roomId -> { code, dirty, timer }
+const rooms = new Map(); // roomId -> { doc, dirty, timer }
 const loading = new Map(); // roomId -> promise, so a room is only loaded once
 
 // Get a room from memory, or load it from the database (creating it if new)
@@ -13,13 +14,22 @@ const loadRoom = (roomId) => {
         .query(
             `INSERT INTO rooms (id) VALUES ($1)
              ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id
-             RETURNING code`,
+             RETURNING code, ydoc`,
             [roomId]
         )
         .then(({ rows }) => {
-            const room = { code: rows[0].code, dirty: false, timer: null };
+            const { code, ydoc } = rows[0];
+            const room = { doc: new Y.Doc(), dirty: false, timer: null };
             rooms.set(roomId, room);
-            return room;
+
+            if (ydoc) {
+                Y.applyUpdate(room.doc, ydoc);
+            } else if (code) {
+                // room saved before Yjs was added: convert its text once
+                room.doc.getText("code").insert(0, code.replace(/\r\n?/g, "\n"));
+                room.dirty = true;
+                return saveRoom(roomId);
+            }
         })
         .finally(() => loading.delete(roomId));
 
@@ -27,7 +37,16 @@ const loadRoom = (roomId) => {
     return promise;
 };
 
-const getCode = (roomId) => rooms.get(roomId)?.code ?? "";
+const getCode = (roomId) => rooms.get(roomId)?.doc.getText("code").toString() ?? "";
+
+// Everything the browser is missing, plus a summary of what the server has
+const getSyncData = (roomId, clientState) => {
+    const { doc } = rooms.get(roomId);
+    return {
+        update: Y.encodeStateAsUpdate(doc, new Uint8Array(clientState)),
+        serverState: Y.encodeStateVector(doc),
+    };
+};
 
 const saveRoom = async (roomId) => {
     const room = rooms.get(roomId);
@@ -38,8 +57,8 @@ const saveRoom = async (roomId) => {
     room.dirty = false;
     try {
         await pool.query(
-            "UPDATE rooms SET code = $2, updated_at = now() WHERE id = $1",
-            [roomId, room.code]
+            "UPDATE rooms SET code = $2, ydoc = $3, updated_at = now() WHERE id = $1",
+            [roomId, getCode(roomId), Buffer.from(Y.encodeStateAsUpdate(room.doc))]
         );
     } catch (err) {
         room.dirty = true;
@@ -56,10 +75,11 @@ const scheduleSave = (roomId, room) => {
     }, SAVE_DELAY);
 };
 
-const updateCode = (roomId, code) => {
+// Merge one user's change into the room's document
+const applyUpdate = (roomId, update) => {
     const room = rooms.get(roomId);
     if (!room) return;
-    room.code = code;
+    Y.applyUpdate(room.doc, new Uint8Array(update));
     room.dirty = true;
     scheduleSave(roomId, room);
 };
@@ -90,32 +110,35 @@ const listVersions = async (roomId) => {
     return rows;
 };
 
-const restoreVersion = async (roomId, versionId) => {
+const getVersion = async (roomId, versionId) => {
     const { rows } = await pool.query(
         "SELECT code FROM room_versions WHERE id = $1 AND room_id = $2",
         [versionId, roomId]
     );
     if (!rows.length) throw new Error("Version not found");
 
-    updateCode(roomId, rows[0].code);
     return rows[0].code;
 };
 
 // Called when the last person leaves
-const closeRoom = async (roomId, username, isEmpty) => {
+const closeRoom = async (roomId, isEmpty) => {
     await saveRoom(roomId);
-    if (isEmpty() && !rooms.get(roomId)?.dirty) rooms.delete(roomId);
+    const room = rooms.get(roomId);
+    if (room && isEmpty() && !room.dirty) {
+        rooms.delete(roomId);
+        room.doc.destroy();
+    }
 };
 
 const saveAllRooms = () => Promise.allSettled([...rooms.keys()].map(saveRoom));
 
 module.exports = {
     loadRoom,
-    getCode,
-    updateCode,
+    getSyncData,
+    applyUpdate,
     saveVersion,
     listVersions,
-    restoreVersion,
+    getVersion,
     closeRoom,
     saveAllRooms,
 };

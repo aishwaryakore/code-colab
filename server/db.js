@@ -21,6 +21,9 @@ const initDb = () =>
             created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
         );
 
+        -- the Yjs document, stored as binary
+        ALTER TABLE rooms ADD COLUMN IF NOT EXISTS ydoc BYTEA;
+
         CREATE INDEX IF NOT EXISTS room_versions_room_idx
             ON room_versions (room_id, id DESC);
     `);

@@ -59,21 +59,28 @@ io.on("connection", (socket) => {
             username, // name of new user
             socketId: socket.id, // id of new user
         });
-        // send the saved code (needed when a user reconnects)
-        socket.emit("code-change", { code: store.getCode(roomId) });
     });
 
-    // a new user's editor asks for the code once it is ready
-    socket.on("request-code", ({ roomId }) => {
+    // The browser says what it already has. We reply with what it is missing.
+    socket.on("yjs-sync", ({ roomId, clientState }, ack) => {
+        if (typeof ack !== "function" || !socket.rooms.has(roomId)) return;
+        try {
+            ack(store.getSyncData(roomId, clientState));
+        } catch (err) {
+            console.error("Sync failed:", err.message);
+        }
+    });
+
+    // One small change from a user: merge it, then pass it on
+    socket.on("yjs-update", ({ roomId, update }) => {
         if (!socket.rooms.has(roomId)) return;
-        socket.emit("code-change", { code: store.getCode(roomId) });
-    });
-
-    // sync the code and save it
-    socket.on("code-change", ({ roomId, code }) => {
-        if (!socket.rooms.has(roomId) || typeof code !== "string") return;
-        store.updateCode(roomId, code);
-        socket.in(roomId).emit("code-change", { code });
+        try {
+            store.applyUpdate(roomId, update);
+        } catch (err) {
+            console.error("Ignored a bad update:", err.message);
+            return;
+        }
+        socket.in(roomId).emit("yjs-update", { update });
     });
 
     // version history
@@ -92,12 +99,10 @@ io.on("connection", (socket) => {
         })
     );
 
-    socket.on("restore-version", ({ roomId, versionId }, ack) =>
-        reply(roomId, ack, async () => {
-            const code = await store.restoreVersion(roomId, versionId);
-            io.to(roomId).emit("code-change", { code });
-            return { restored: true };
-        })
+    socket.on("get-version", ({ roomId, versionId }, ack) =>
+        reply(roomId, ack, async () => ({
+            code: await store.getVersion(roomId, versionId),
+        }))
     );
 
     socket.on("disconnecting", () => {
@@ -110,11 +115,11 @@ io.on("connection", (socket) => {
                     username,
                 });
 
-                // last person leaving: save a version and free the memory
+                // last person leaving: save the code and free the memory
                 if (io.sockets.adapter.rooms.get(roomId)?.size === 1) {
                     const isEmpty = () => !io.sockets.adapter.rooms.has(roomId);
                     store
-                        .closeRoom(roomId, username, isEmpty)
+                        .closeRoom(roomId, isEmpty)
                         .catch((err) => console.error("Could not close room:", err.message));
                 }
             });

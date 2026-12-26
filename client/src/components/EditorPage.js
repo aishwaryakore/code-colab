@@ -18,6 +18,7 @@ const EditorPage = () => {
     const location = useLocation()
     const navigate = useNavigate();
     const codeRef = useRef(null);
+    const editorRef = useRef(null);
 
     useEffect(() => {
         console.log("editor page")
@@ -26,13 +27,21 @@ const EditorPage = () => {
             socketRef.current.on("connect_error", (err) => handleErrors(err));
             socketRef.current.on("connect_failed", (err) => handleErrors(err));
 
+            let hasConnected = false;
             const handleErrors = (err) => {
                 console.log("Error", err);
+                if (hasConnected) {
+                    // stay on the page: edits are kept and merged on reconnect
+                    toast.loading("Connection lost. Reconnecting...", { id: "connection" });
+                    return;
+                }
                 toast.error("Socket connection failed, Try again later");
                 navigate("/");
             };
             // runs on the first connection and after every reconnect
             socketRef.current.on("connect", () => {
+                hasConnected = true;
+                toast.dismiss("connection");
                 socketRef.current.emit("join", {
                     roomId,
                     username: location.state?.username,
@@ -62,6 +71,7 @@ const EditorPage = () => {
         }
         init()
         return () => {
+            toast.dismiss("connection");
             socketRef.current && socketRef.current.disconnect();
             socketRef.current.off("joined");
             socketRef.current.off("disconnected");
@@ -114,7 +124,11 @@ const EditorPage = () => {
                     </div>
                     <hr style={{ borderColor: "#4c566a" }} />
                     {socketRef.current && (
-                        <VersionHistory socketRef={socketRef} roomId={roomId} />
+                        <VersionHistory
+                            socketRef={socketRef}
+                            roomId={roomId}
+                            onRestore={(code) => editorRef.current.setValue(code)}
+                        />
                     )}
                     <div className="mt-auto mb-3 px-2">
                         <button
@@ -153,6 +167,7 @@ const EditorPage = () => {
                 >
                     <Editor
                         socketRef={socketRef}
+                        editorRef={editorRef}
                         roomId={roomId}
                         onCodeChange={(code) => {
                             codeRef.current = code;

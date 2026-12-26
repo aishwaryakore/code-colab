@@ -9,7 +9,7 @@ const buttonStyle = {
     fontWeight: "bold",
 };
 
-const VersionHistory = ({ socketRef, roomId }) => {
+const VersionHistory = ({ socketRef, roomId, onRestore }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [versions, setVersions] = useState([]);
 
@@ -29,7 +29,7 @@ const VersionHistory = ({ socketRef, roomId }) => {
         [socketRef, roomId]
     );
 
-    // Load the list when opened, and again whenever someone saves or restores
+    // Load the list when opened, and again whenever someone saves
     useEffect(() => {
         const socket = socketRef.current;
         if (!isOpen || !socket) return;
@@ -53,14 +53,15 @@ const VersionHistory = ({ socketRef, roomId }) => {
     };
 
     const restoreVersion = (version) => {
-    const message =
-        `Restore "${version.label}" for everyone in the room?\n\n` +
-        "Any code that isn't saved as a version will be replaced.";
-    if (!window.confirm(message)) return;
-    send("restore-version", { versionId: version.id }, () =>
-        toast.success("Version restored")
-    );
-};
+        const message =
+            `Restore "${version.label}" for everyone in the room?\n\n` +
+            "Any code that isn't saved as a version will be replaced.";
+        if (!window.confirm(message)) return;
+        send("get-version", { versionId: version.id }, ({ code }) => {
+            onRestore(code);
+            toast.success("Version restored");
+        });
+    };
 
     return (
         <div className="px-2">
