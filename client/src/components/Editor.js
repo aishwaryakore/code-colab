@@ -52,6 +52,7 @@ const Editor = ({ socketRef, editorRef, roomId, user, onCodeChange }) => {
             doc.destroy();
             editor.toTextArea();
         };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- create the editor only once
     }, []);
 
     // Put your name and color on your cursor
@@ -61,6 +62,7 @@ const Editor = ({ socketRef, editorRef, roomId, user, onCodeChange }) => {
             name: user.username,
             color: user.color,
         });
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- only the name and color matter
     }, [user?.username, user?.color]);
 
     // Send and receive changes
@@ -143,6 +145,7 @@ const Editor = ({ socketRef, editorRef, roomId, user, onCodeChange }) => {
             socket.off("cursor-update", receiveCursor);
             socket.off("disconnected", removeCursor);
         };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- set once the socket exists
     }, [socketRef.current]);
 
     return (

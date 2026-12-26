@@ -11,7 +11,9 @@ const { startRun, finishRun } = require("./runLimiter");
 const server = http.createServer(app);
 const io = new Server(server);
 
-const CODE_API_URL = "https://api.onlinecompiler.io/api/v2/piston/execute";
+const CODE_API_URL =
+    process.env.CODE_API_URL || // the tests use a fake API
+    "https://api.onlinecompiler.io/api/v2/piston/execute";
 const CODE_API_KEY = process.env.CODE_API_KEY?.trim();
 const languageMap = { cpp: "c++", r: "rscript" };
 

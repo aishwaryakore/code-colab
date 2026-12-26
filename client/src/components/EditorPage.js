@@ -76,6 +76,7 @@ const EditorPage = () => {
             socketRef.current.off("joined");
             socketRef.current.off("disconnected");
         };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- connect only once
     }, [])
 
     if (!location.state) {
