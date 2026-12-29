@@ -2,13 +2,17 @@ import React, { useState } from 'react'
 import { v4 as uuid } from "uuid";
 import toast from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
+import { FaGithub } from "react-icons/fa";
+import { useAuth } from "../AuthContext";
 
 const HomePage = () => {
 
     const navigate = useNavigate();
+    const { user, isSigningIn, signIn, signOut } = useAuth();
 
     const [roomId, setRoomId] = useState("");
-    const [username, setUsername] = useState("");
+    const [guestName, setGuestName] = useState("");
+    const username = user ? user.username : guestName.trim();
 
     const generateRoomId = (e) => {
         e.preventDefault();
@@ -19,7 +23,7 @@ const HomePage = () => {
 
     const joinRoom = () => {
         if (!roomId || !username) {
-            toast.error("Both the field is requried");
+            toast.error(user ? "Enter a room ID" : "Enter a room ID and a username");
             return;
         }
         navigate(`/editor/${roomId}`, {
@@ -67,20 +71,44 @@ const HomePage = () => {
                                 />
                             </div>
 
-                            <div className="form-group">
-                                <input
-                                    type="text"
-                                    className="form-control mb-3"
-                                    placeholder="Username"
-                                    value={username}
-                                    onChange={(e) => setUsername(e.target.value)}
-                                    style={{
-                                        backgroundColor: "#434c5e",
-                                        color: "#eceff4",
-                                        border: "1px solid #4c566a",
-                                    }}
-                                />
-                            </div>
+                            {user ? (
+                                <div
+                                    className="d-flex align-items-center mb-3"
+                                    style={{ color: "#eceff4" }}
+                                >
+                                    <img
+                                        src={user.avatarUrl}
+                                        alt=""
+                                        width="32"
+                                        height="32"
+                                        className="rounded-circle"
+                                    />
+                                    <span className="mx-2 text-truncate">{user.username}</span>
+                                    <button
+                                        className="btn btn-sm ms-auto"
+                                        onClick={signOut}
+                                        style={{ color: "#88c0d0", border: "none" }}
+                                    >
+                                        Sign out
+                                    </button>
+                                </div>
+                            ) : (
+                                <div className="form-group">
+                                    <input
+                                        type="text"
+                                        className="form-control mb-3"
+                                        placeholder="Username"
+                                        value={guestName}
+                                        maxLength={40}
+                                        onChange={(e) => setGuestName(e.target.value)}
+                                        style={{
+                                            backgroundColor: "#434c5e",
+                                            color: "#eceff4",
+                                            border: "1px solid #4c566a",
+                                        }}
+                                    />
+                                </div>
+                            )}
 
                             <button
                                 className="btn btn-lg w-100"
@@ -92,8 +120,25 @@ const HomePage = () => {
                                     fontWeight: "bold",
                                 }}
                             >
-                                Join
+                                {user ? "Join" : "Join as guest"}
                             </button>
+
+                            {!user && (
+                                <button
+                                    className="btn w-100 mt-2 d-flex align-items-center justify-content-center"
+                                    onClick={signIn}
+                                    disabled={isSigningIn}
+                                    style={{
+                                        backgroundColor: "#24292f",
+                                        border: "none",
+                                        color: "#ffffff",
+                                        fontWeight: "bold",
+                                    }}
+                                >
+                                    <FaGithub size={18} style={{ marginRight: "8px" }} />
+                                    {isSigningIn ? "Signing in..." : "Sign in with GitHub"}
+                                </button>
+                            )}
 
                             <p className="mt-3">
                                 <span

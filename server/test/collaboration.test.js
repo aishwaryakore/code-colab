@@ -132,7 +132,7 @@ test("versions can be saved, listed and loaded", async () => {
     const { versions } = await ann.ask("list-versions");
     assert.equal(versions.length, 1);
     assert.equal(versions[0].label, "First");
-    assert.equal(versions[0].created_by, "Ann");
+    assert.equal(versions[0].created_by, "Ann (guest)");
 
     const { code } = await ann.ask("get-version", { versionId: versions[0].id });
     assert.equal(code, "version one");

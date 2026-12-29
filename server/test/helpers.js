@@ -13,7 +13,7 @@ if (databaseUrl === process.env.DATABASE_URL) {
     throw new Error("TEST_DATABASE_URL must not be the database the app uses");
 }
 
-const PORT = 5055;
+const PORT = 20000 + (process.pid % 20000); // test files run side by side
 
 // Check something repeatedly until it is true
 const waitFor = async (check, description) => {
@@ -66,7 +66,7 @@ const startFakeCodeApi = async () => {
 
 // A user without a browser. It sends the same messages as Editor.js.
 class TestUser {
-    constructor(name, roomId) {
+    constructor(name, roomId, token) {
         this.name = name;
         this.roomId = roomId;
         this.doc = new Y.Doc();
@@ -79,6 +79,7 @@ class TestUser {
 
         this.socket = io(`http://localhost:${PORT}`, {
             transports: ["websocket"],
+            auth: { token },
             forceNew: true,
             reconnectionDelay: 50,
             reconnectionDelayMax: 100,
@@ -145,14 +146,15 @@ class TestUser {
     }
 }
 
-const joinRoom = async (name, roomId) => {
-    const user = new TestUser(name, roomId);
+const joinRoom = async (name, roomId, token) => {
+    const user = new TestUser(name, roomId, token);
     await waitFor(() => user.synced, `${name} to join`);
     return user;
 };
 
 module.exports = {
     databaseUrl,
+    serverUrl: `http://localhost:${PORT}`,
     joinRoom,
     startFakeCodeApi,
     startServer,

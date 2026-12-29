@@ -124,6 +124,8 @@ const EditorPage = () => {
                                 key={member.socketId}
                                 username={member.username}
                                 color={member.color}
+                                avatarUrl={member.avatarUrl}
+                                isGuest={member.isGuest}
                             />
                         ))}
                     </div>

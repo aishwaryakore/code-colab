@@ -7,6 +7,9 @@ const axios = require("axios");
 const { initDb } = require("./db");
 const store = require("./roomStore");
 const { startRun, finishRun } = require("./runLimiter");
+const auth = require("./auth");
+
+app.use("/auth", auth.router);
 
 const server = http.createServer(app);
 const io = new Server(server);
@@ -39,10 +42,23 @@ const getAllConnectedClients = (roomId) => {
                 socketId,
                 username: userSocketMap[socketId],
                 color: io.sockets.sockets.get(socketId)?.data.color,
+                avatarUrl: io.sockets.sockets.get(socketId)?.data.user?.avatarUrl,
+                isGuest: !io.sockets.sockets.get(socketId)?.data.user,
             };
         }
     );
 };
+
+// Find out who is connecting. Without a valid session, they are a guest.
+io.use(async (socket, next) => {
+    try {
+        socket.data.user = await auth.findUser(socket.handshake.auth?.token);
+        next();
+    } catch (err) {
+        console.error("Could not check the session:", err.message);
+        next(new Error("Could not check your sign-in"));
+    }
+});
 
 io.on("connection", (socket) => {
     console.log(`User is connected : ${socket.id}`);
@@ -59,7 +75,11 @@ io.on("connection", (socket) => {
         }
     };
 
-    socket.on("join", async ({ roomId, username }) => {
+    socket.on("join", async ({ roomId, username: typedName }) => {
+        // Signed-in people always use their GitHub name, whatever the browser sends
+        const username =
+            socket.data.user?.username || String(typedName || "").trim().slice(0, 40) || "Guest";
+
         try {
             await store.loadRoom(roomId);
         } catch (err) {
@@ -125,7 +145,9 @@ io.on("connection", (socket) => {
     socket.on("save-version", ({ roomId, label }, ack) =>
         reply(roomId, ack, async () => {
             const name = String(label || "").trim().slice(0, 100) || "Saved version";
-            const saved = await store.saveVersion(roomId, name, userSocketMap[socket.id]);
+            const username = userSocketMap[socket.id];
+            const author = socket.data.user ? username : `${username} (guest)`;
+            const saved = await store.saveVersion(roomId, name, author);
             if (saved) io.to(roomId).emit("versions-changed");
             return { saved };
         })
@@ -162,7 +184,10 @@ io.on("connection", (socket) => {
     socket.on("execute-code", async ({ roomId, code, language = "javascript" }, ack) => {
         if (typeof ack !== "function" || !socket.rooms.has(roomId)) return;
 
-        const rejected = startRun(getAddress(socket), roomId, code);
+        // Signed-in people get their own limit. Guests share one per address.
+        const { user } = socket.data;
+        const person = user ? `user ${user.id}` : getAddress(socket);
+        const rejected = startRun(person, roomId, code);
         if (rejected) return ack(rejected); // only the person who clicked sees this
         ack({ started: true });
 
