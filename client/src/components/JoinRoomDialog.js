@@ -11,7 +11,7 @@ const JoinRoomDialog = ({ openRoom, openInvite, onClose }) => {
         const { invite, roomId } = parseRoomInput(input);
         if (invite) openInvite(invite);
         else if (roomId) openRoom(roomId);
-        else toast.error("Enter a room ID or invite link");
+        else toast.error("Paste a link or room ID first");
     };
 
     return (
@@ -19,7 +19,7 @@ const JoinRoomDialog = ({ openRoom, openInvite, onClose }) => {
             <form className="cc-column" onSubmit={join}>
                 <div className="cc-field">
                     <label className="cc-label" htmlFor="join-room-input">
-                        Room ID or invite link
+                        Link or room ID
                     </label>
                     <input
                         id="join-room-input"

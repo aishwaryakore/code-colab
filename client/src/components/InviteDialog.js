@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { toast } from "react-hot-toast";
 import { callRooms } from "../api";
-import { createInviteLink } from "../invites";
+import { createInviteLink, createRoomLink } from "../invites";
 import Dialog from "./Dialog";
 
 const copy = async (text, message) => {
@@ -63,26 +63,26 @@ const InviteDialog = ({ roomId, isPrivate, onClose }) => {
         <Dialog title="Invite people" onClose={onClose}>
             {!isPrivate && (
                 <div className="cc-field">
-                    <label className="cc-label" htmlFor="share-room-id">
-                        Room ID
+                    <label className="cc-label" htmlFor="share-room-link">
+                        Room link
                     </label>
                     <div className="cc-row">
                         <input
-                            id="share-room-id"
+                            id="share-room-link"
                             className="cc-input"
                             readOnly
-                            value={roomId}
+                            value={createRoomLink(roomId)}
                             onFocus={(e) => e.target.select()}
                         />
                         <button
                             className="cc-button"
-                            onClick={() => copy(roomId, "Room ID copied")}
+                            onClick={() => copy(createRoomLink(roomId), "Room link copied")}
                         >
                             Copy
                         </button>
                     </div>
                     <p className="cc-small">
-                        This room is public, so anyone with the ID can edit it.
+                        This room is public, so anyone with this link can edit it. No account needed.
                     </p>
                 </div>
             )}

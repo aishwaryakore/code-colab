@@ -89,7 +89,7 @@ const MyRooms = ({ user, signOut, openRoom, openInvite }) => {
                     New room
                 </button>
                 <button className="cc-link" onClick={() => setDialog("join")}>
-                    Join a room with an ID or link
+                    Join a room with a link or ID
                 </button>
             </div>
         </main>

@@ -3,11 +3,13 @@ import toast from "react-hot-toast";
 import HomePage from "./HomePage";
 import { useAuth } from "../AuthContext";
 import { callRooms } from "../api";
+import { useServerStatus } from "../server";
 
 const mockNavigate = jest.fn();
 jest.mock("react-router-dom", () => ({ useNavigate: () => mockNavigate }), {
     virtual: true,
 });
+jest.mock("../server", () => ({ useServerStatus: jest.fn() }));
 jest.mock("../api", () => ({ callRooms: jest.fn() }));
 jest.mock("../AuthContext", () => ({ useAuth: jest.fn() }));
 
@@ -18,6 +20,7 @@ beforeEach(() => {
     jest.spyOn(toast, "error").mockImplementation(() => {});
     jest.spyOn(toast, "success").mockImplementation(() => {});
     useAuth.mockReturnValue(guest);
+    useServerStatus.mockReturnValue("ready");
     callRooms.mockReset().mockResolvedValue({ rooms: [] });
     sessionStorage.clear();
     window.location.hash = "";
@@ -121,8 +124,8 @@ describe("signed-in people", () => {
 
     test("can join with a room ID, and close the window with Escape", async () => {
         render(<HomePage />);
-        fireEvent.click(await screen.findByText("Join a room with an ID or link"));
-        type("Room ID or invite link", "my-room");
+        fireEvent.click(await screen.findByText("Join a room with a link or ID"));
+        type("Link or room ID", "my-room");
         click("Join");
         expectRoom("my-room", "ann-dev");
         fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
@@ -158,4 +161,23 @@ test("an invite link that no longer works goes back to My rooms", async () => {
     render(<HomePage />);
     expect(await screen.findByText("Create your first room")).toBeInTheDocument();
     expect(toast.error).toHaveBeenCalledWith("This invite link has expired");
+});
+
+test("someone who signed in from a room link goes back to that room", async () => {
+    sessionStorage.setItem("code-colab-return", "room-1");
+    useAuth.mockReturnValue({ ...guest, isSigningIn: true });
+    const { rerender } = render(<HomePage />);
+    expect(mockNavigate).not.toHaveBeenCalled();
+
+    useAuth.mockReturnValue(signedIn);
+    rerender(<HomePage />);
+    expectRoom("room-1", "ann-dev");
+    expect(sessionStorage.getItem("code-colab-return")).toBeNull();
+    await screen.findByText("Create your first room"); // let the list finish loading
+});
+
+test("a slow server start is explained", () => {
+    useServerStatus.mockReturnValue("waking");
+    render(<HomePage />);
+    expect(screen.getByRole("status")).toHaveTextContent("Waking up the server");
 });

@@ -5,6 +5,7 @@ const { Pool } = require("pg");
 const {
     databaseUrl,
     joinRoom,
+    serverUrl,
     startFakeCodeApi,
     startServer,
     stopServer,
@@ -39,6 +40,12 @@ after(async () => {
     await pool.query("DELETE FROM rooms WHERE id LIKE 'test-%'");
     await pool.end();
     codeApi.server.close();
+});
+
+test("a browser can check that the server is awake", async () => {
+    const response = await fetch(`${serverUrl}/health`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("access-control-allow-origin"), "*");
 });
 
 test("typing at the same time loses nothing and both users see the same code", async () => {

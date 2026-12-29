@@ -21,16 +21,14 @@ const ERRORS = {
 
 export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(() => getSession()?.user || null);
-    const [isSigningIn, setIsSigningIn] = useState(false);
+    const [result] = useState(readSignInResult); // set if we just came back from GitHub
+    const [isSigningIn, setIsSigningIn] = useState(Boolean(result?.code));
 
     useEffect(() => {
-        const result = readSignInResult();
-
         if (result?.error) {
             toast.error(ERRORS[result.error] || "Sign-in failed. Please try again.");
         }
         if (result?.code) {
-            setIsSigningIn(true);
             finishSignIn(result.code)
                 .then((signedIn) => {
                     setUser(signedIn);
@@ -44,11 +42,19 @@ export const AuthProvider = ({ children }) => {
                 .then(setUser)
                 .catch(() => {}); // can't reach the server: keep the saved user for now
         }
+    }, [result]);
+
+    // Pressed Back on GitHub's page: some browsers show our page exactly as it was
+    useEffect(() => {
+        const handleShow = (e) => e.persisted && setIsSigningIn(false);
+        window.addEventListener("pageshow", handleShow);
+        return () => window.removeEventListener("pageshow", handleShow);
     }, []);
 
-    const signIn = () => {
+    // returnRoom: a room to open afterwards
+    const signIn = (returnRoom) => {
         setIsSigningIn(true);
-        startSignIn().catch((err) => {
+        startSignIn(returnRoom).catch((err) => {
             setIsSigningIn(false);
             toast.error(err.message);
         });

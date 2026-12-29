@@ -1,6 +1,7 @@
 const SERVER_URL = process.env.REACT_APP_BACKEND_URL;
 const SESSION_KEY = "code-colab-session"; // { token, user }, kept after closing the tab
 const VERIFIER_KEY = "code-colab-verifier"; // proves this browser started the sign-in
+const RETURN_KEY = "code-colab-return"; // the room to go back to after signing in
 
 export const getSession = () => {
     try {
@@ -20,15 +21,24 @@ const toBase64Url = (bytes) =>
         .replace(/=+$/, "");
 
 // Go to GitHub. The server gets a hash of our secret now, and the secret itself later.
-export const startSignIn = async () => {
+export const startSignIn = async (returnRoom) => {
     if (!window.crypto?.subtle) {
         throw new Error("Signing in only works on https or localhost");
     }
     const verifier = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
     sessionStorage.setItem(VERIFIER_KEY, verifier);
+    if (returnRoom) sessionStorage.setItem(RETURN_KEY, returnRoom);
+    else sessionStorage.removeItem(RETURN_KEY);
     const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
     const challenge = toBase64Url(new Uint8Array(hash));
     window.location.assign(`${SERVER_URL}/auth/github?challenge=${challenge}`);
+};
+
+// The room someone was opening when they went to sign in, if any. Only works once.
+export const takeReturnRoom = () => {
+    const roomId = sessionStorage.getItem(RETURN_KEY);
+    sessionStorage.removeItem(RETURN_KEY);
+    return roomId;
 };
 
 // Back from GitHub: read the result from the address, then remove it

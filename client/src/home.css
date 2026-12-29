@@ -305,3 +305,27 @@
         padding: 22px 18px;
     }
 }
+
+/* "Waking up the server..." */
+.cc-notice {
+    position: fixed;
+    left: 50%;
+    bottom: 20px;
+    z-index: 1060;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: max-content;
+    max-width: min(520px, calc(100vw - 32px));
+    padding: 14px 18px;
+    border-radius: 10px;
+    background: #eceff4;
+    color: #2e3440;
+    font-size: 15px;
+    line-height: 1.45;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.cc-notice .spinner-border {
+    flex-shrink: 0;
+}

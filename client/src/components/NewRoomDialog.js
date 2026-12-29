@@ -60,7 +60,7 @@ const NewRoomDialog = ({ openRoom, onClose }) => {
                         />
                         <span>
                             <strong>Public</strong>
-                            <span className="cc-small">Anyone with the room ID can edit</span>
+                            <span className="cc-small">Anyone with the link can edit</span>
                         </span>
                     </label>
                 </fieldset>

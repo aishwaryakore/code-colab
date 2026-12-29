@@ -11,6 +11,11 @@ const auth = require("./auth");
 const access = require("./roomAccess");
 const { createRoomRoutes } = require("./roomRoutes");
 
+// Tells the browser that the server is awake. It reveals nothing, so anyone may ask.
+app.get("/health", (req, res) => {
+    res.set({ "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" }).send("ok");
+});
+
 app.use("/auth", auth.router);
 app.use("/rooms", createRoomRoutes((roomId) => refreshAccess(roomId)));
 

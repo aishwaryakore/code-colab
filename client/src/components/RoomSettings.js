@@ -39,7 +39,7 @@ const RoomSettings = ({ roomId, onClose }) => {
         const isPrivate = !room.isPrivate;
         const question = isPrivate
             ? "Make this room private? Anyone here who isn't a member will be sent out."
-            : "Make this room public? Anyone with the room ID will be able to edit it.";
+            : "Make this room public? Anyone with the link will be able to edit it.";
         if (window.confirm(question)) change("PATCH", "", { isPrivate });
     };
 
@@ -89,7 +89,7 @@ const RoomSettings = ({ roomId, onClose }) => {
                             <span>
                                 {room.isPrivate
                                     ? "Private: only members"
-                                    : "Public: anyone with the room ID can edit"}
+                                    : "Public: anyone with the link can edit"}
                             </span>
                             <button className="cc-button flex-shrink-0" onClick={togglePrivate}>
                                 {room.isPrivate ? "Make public" : "Make private"}

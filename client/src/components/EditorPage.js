@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState, useRef } from 'react'
 import Client from './Client'
 import Editor from './Editor'
 import { initSocket } from '../Socket'
-import { useLocation, useParams, useNavigate, Navigate } from 'react-router-dom'
+import { useLocation, useParams, useNavigate } from 'react-router-dom'
 import { toast } from "react-hot-toast";
 import { FaCog, FaLock, FaRegClipboard, FaSignOutAlt, FaUserPlus } from "react-icons/fa";
 import "../home.css";
@@ -10,47 +10,69 @@ import Terminal from './Terminal'
 import VersionHistory from './VersionHistory'
 import RoomSettings from './RoomSettings'
 import InviteDialog from './InviteDialog'
+import RoomLinkPrompt from './RoomLinkPrompt'
+import ServerNotice from './ServerNotice'
+import { useAuth } from '../AuthContext'
+import { createRoomLink } from '../invites'
+import { waitForServer } from '../server'
 
-const EditorPage = () => {
+const TITLE = document.title;
+
+const Room = ({ roomId, username }) => {
     const [members, setMembers] = useState([])
     const [room, setRoom] = useState({}); // name, isPrivate, and your role
     const [dialog, setDialog] = useState(null); // "invite", "settings" or null
     const closeDialog = useCallback(() => setDialog(null), []);
     const canEdit = room.role !== "viewer";
 
-    const { roomId } = useParams();
+    const [hasJoined, setHasJoined] = useState(false);
 
     const socketRef = useRef(null);
-    const location = useLocation()
     const navigate = useNavigate();
     const codeRef = useRef(null);
     const editorRef = useRef(null);
 
     useEffect(() => {
-        console.log("editor page")
+        let hasLeft = false;
+        const giveUp = (message) => {
+            toast.error(message);
+            navigate("/");
+        };
+
         const init = async () => {
-            socketRef.current = await initSocket()
-            socketRef.current.on("connect_error", (err) => handleErrors(err));
-            socketRef.current.on("connect_failed", (err) => handleErrors(err));
+            try {
+                await waitForServer(); // it may be asleep
+            } catch (err) {
+                if (!hasLeft) giveUp(err.message);
+                return;
+            }
+            if (hasLeft) return;
+            const socket = await initSocket();
+            if (hasLeft) return socket.disconnect();
+            socketRef.current = socket;
 
             let hasConnected = false;
-            const handleErrors = (err) => {
+            let failures = 0;
+            socket.on("connect_error", (err) => {
                 console.log("Error", err);
+                failures += 1;
+                if (!hasConnected && failures >= 3) {
+                    return giveUp("Couldn't connect to the room. Please try again later.");
+                }
                 if (hasConnected) {
                     // stay on the page: edits are kept and merged on reconnect
                     toast.loading("Connection lost. Reconnecting...", { id: "connection" });
-                    return;
                 }
-                toast.error("Socket connection failed, Try again later");
-                navigate("/");
-            };
+                // when the server itself said no, we have to try again ourselves
+                if (!socket.active) setTimeout(() => !hasLeft && socket.connect(), 2000);
+            });
             // runs on the first connection and after every reconnect
             socketRef.current.on("connect", () => {
                 hasConnected = true;
                 toast.dismiss("connection");
                 socketRef.current.emit("join", {
                     roomId,
-                    username: location.state?.username,
+                    username,
                 });
             });
             socketRef.current.on("room-error", ({ message }) => {
@@ -64,10 +86,11 @@ const EditorPage = () => {
 
             socketRef.current.on(
                 "joined",
-                ({ clients, username }) => {
-                    if (username !== location.state?.username) {
-                        toast.success(`${username} joined the room.`);
+                ({ clients, username: newcomer, socketId }) => {
+                    if (socketId !== socketRef.current.id) {
+                        toast.success(`${newcomer} joined the room.`);
                     }
+                    setHasJoined(true);
                     setMembers(clients)
                 }
             );
@@ -81,25 +104,30 @@ const EditorPage = () => {
         }
         init()
         return () => {
+            hasLeft = true;
             toast.dismiss("connection");
-            socketRef.current && socketRef.current.disconnect();
-            socketRef.current.off("joined");
-            socketRef.current.off("disconnected");
+            socketRef.current?.off("joined");
+            socketRef.current?.off("disconnected");
+            socketRef.current?.disconnect();
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- connect only once
     }, [])
 
-    if (!location.state) {
-        return <Navigate to="/" />;
-    }
+    // Show the room's name on the browser tab
+    useEffect(() => {
+        if (room.name) document.title = `${room.name} | code-colab`;
+        return () => {
+            document.title = TITLE;
+        };
+    }, [room.name]);
 
-    const copyRoomId = async () => {
+    const copyLink = async () => {
         try {
-            await navigator.clipboard.writeText(roomId);
-            toast.success(`Room ID is copied`);
+            await navigator.clipboard.writeText(createRoomLink(roomId));
+            toast.success("Room link copied");
         } catch (error) {
             console.log(error);
-            toast.error("Unable to copy the room ID");
+            toast.error("Unable to copy the link");
         }
     };
 
@@ -172,11 +200,11 @@ const EditorPage = () => {
                                 Invite people
                             </button>
                         )}
-                        {/* in a private room, the ID alone doesn't let anyone in */}
+                        {/* in a private room, the link alone doesn't let anyone in */}
                         {room.role && room.role !== "owner" && !room.isPrivate && (
                             <button
                                 className="btn w-100 mb-2 d-flex align-items-center justify-content-center"
-                                onClick={copyRoomId}
+                                onClick={copyLink}
                                 style={{
                                     backgroundColor: "#88c0d0",
                                     border: "none",
@@ -185,7 +213,7 @@ const EditorPage = () => {
                                 }}
                             >
                                 <FaRegClipboard size={18} style={{ marginRight: "8px" }} />
-                                Copy room ID
+                                Copy link
                             </button>
                         )}
                     </div>
@@ -256,6 +284,7 @@ const EditorPage = () => {
                     )}
                 </div>
             </div>
+            {!hasJoined && <ServerNotice />}
             {dialog === "settings" && room.role === "owner" && (
                 <RoomSettings roomId={roomId} onClose={closeDialog} />
             )}
@@ -271,5 +300,23 @@ const EditorPage = () => {
 
 
 }
+
+// Signed-in people go straight into the room. Guests need a name first, which they
+// have already typed unless they opened a link.
+const EditorPage = () => {
+    const { roomId } = useParams();
+    const { state, pathname } = useLocation();
+    const navigate = useNavigate();
+    const { user } = useAuth();
+    const [memberName] = useState(user?.username); // stays the same while in the room
+    const username = memberName || state?.username;
+
+    if (!username) {
+        // kept with the page, so a refresh doesn't ask again
+        const join = (name) => navigate(pathname, { replace: true, state: { username: name } });
+        return <RoomLinkPrompt roomId={roomId} onJoin={join} />;
+    }
+    return <Room key={roomId} roomId={roomId} username={username} />;
+};
 
 export default EditorPage

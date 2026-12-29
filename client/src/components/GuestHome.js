@@ -25,7 +25,7 @@ const GuestHome = ({ isSigningIn, signIn, openRoom, openInvite }) => {
         const { invite, roomId } = parseRoomInput(roomInput);
         if (invite) openInvite(invite);
         else if (roomId) enter(roomId);
-        else toast.error("Enter a room ID or invite link");
+        else toast.error("Paste a link or room ID first");
     };
 
     return (
@@ -74,7 +74,7 @@ const GuestHome = ({ isSigningIn, signIn, openRoom, openInvite }) => {
                             <input
                                 id="room-input"
                                 className="cc-input"
-                                placeholder="Room ID or invite link"
+                                placeholder="Paste a link or room ID"
                                 value={roomInput}
                                 autoComplete="off"
                                 onChange={(e) => setRoomInput(e.target.value)}

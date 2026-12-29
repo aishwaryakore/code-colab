@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 
 const INVITE_KEY = "code-colab-invite"; // survives the trip to GitHub and back
 
+export const createRoomLink = (roomId) =>
+    `${window.location.origin}/editor/${encodeURIComponent(roomId)}`;
+
 export const createInviteLink = (token) => `${window.location.origin}/#invite=${token}`;
 
 // People may paste an invite link, a link to a room, or just a room ID

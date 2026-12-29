@@ -1,7 +1,9 @@
 import { getSession } from "./auth";
+import { waitForServer } from "./server";
 
 // Call one of the server's room routes as the signed-in user
 export const callRooms = async (method, path = "", body) => {
+    await waitForServer();
     let response;
     try {
         response = await fetch(`${process.env.REACT_APP_BACKEND_URL}/rooms${path}`, {
