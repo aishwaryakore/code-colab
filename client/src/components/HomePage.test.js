@@ -23,86 +23,139 @@ beforeEach(() => {
     window.location.hash = "";
 });
 
-const roomInput = () => screen.getByPlaceholderText("Room ID");
-const nameInput = () => screen.getByPlaceholderText("Username");
-const clickJoin = () => fireEvent.click(screen.getByRole("button", { name: /^Join/ }));
-
-test("asks for both fields before joining", () => {
-    render(<HomePage />);
-    fireEvent.change(roomInput(), { target: { value: "my-room" } });
-    clickJoin();
-    expect(toast.error).toHaveBeenCalled();
-    expect(mockNavigate).not.toHaveBeenCalled();
-});
-
-test("joining opens the room with the username", () => {
-    render(<HomePage />);
-    fireEvent.change(roomInput(), { target: { value: "my-room" } });
-    fireEvent.change(nameInput(), { target: { value: "Ann" } });
-    clickJoin();
-    expect(mockNavigate).toHaveBeenCalledWith("/editor/my-room", {
-        state: { username: "Ann" },
-    });
-});
-
-test("generates a different room ID each time", () => {
-    render(<HomePage />);
-    fireEvent.click(screen.getByText("Generate Room ID"));
-    const first = roomInput().value;
-    fireEvent.click(screen.getByText("Generate Room ID"));
-    expect(first).toMatch(/^[0-9a-f-]{36}$/);
-    expect(roomInput().value).not.toBe(first);
-});
-
-test("guests can start signing in with GitHub", () => {
-    render(<HomePage />);
-    fireEvent.click(screen.getByRole("button", { name: "Sign in with GitHub" }));
-    expect(guest.signIn).toHaveBeenCalled();
-});
-
 const signedIn = { ...guest, user: { username: "ann-dev", avatarUrl: "a.png" } };
+const type = (label, value) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const click = (name) => fireEvent.click(screen.getByRole("button", { name }));
+const expectRoom = (roomId, username) =>
+    expect(mockNavigate).toHaveBeenCalledWith(`/editor/${roomId}`, { state: { username } });
 
-test("signed-in people join with their GitHub name", async () => {
-    useAuth.mockReturnValue(signedIn);
-    render(<HomePage />);
-    await screen.findByText(/No rooms yet/);
-    expect(screen.queryByPlaceholderText("Username")).toBeNull();
+describe("guests", () => {
+    test("start a new room with one click, and get a different one each time", () => {
+        render(<HomePage />);
+        type("Your name", "Sam");
+        click("Start a new room");
+        click("Start a new room");
+        const [first, second] = mockNavigate.mock.calls.map(([path]) => path);
+        expect(first).toMatch(/^\/editor\/[0-9a-f-]{36}$/);
+        expect(second).not.toBe(first);
+        expectRoom(first.replace("/editor/", ""), "Sam");
+    });
 
-    fireEvent.change(roomInput(), { target: { value: "my-room" } });
-    clickJoin();
-    expect(mockNavigate).toHaveBeenCalledWith("/editor/my-room", {
-        state: { username: "ann-dev" },
+    test("need a name", () => {
+        render(<HomePage />);
+        type("Or join a room", "my-room");
+        click("Join");
+        click("Start a new room");
+        expect(toast.error).toHaveBeenCalledTimes(2);
+        expect(mockNavigate).not.toHaveBeenCalled();
+        expect(screen.getByLabelText("Your name")).toHaveFocus();
+    });
+
+    test("join with a room ID, or a link to a room", () => {
+        render(<HomePage />);
+        type("Your name", "Sam");
+        type("Or join a room", " my-room ");
+        click("Join");
+        expectRoom("my-room", "Sam");
+        type("Or join a room", "https://example.com/editor/other-room");
+        click("Join");
+        expectRoom("other-room", "Sam");
+    });
+
+    test("are asked to sign in when they paste an invite link", () => {
+        render(<HomePage />);
+        type("Or join a room", "https://example.com/#invite=secret");
+        click("Join");
+        expect(screen.getByText("You're invited to a room")).toBeInTheDocument();
+        click("Continue without the invite");
+        expect(screen.getByText("Write code together, live")).toBeInTheDocument();
+    });
+
+    test("can sign in with GitHub", () => {
+        render(<HomePage />);
+        click("Sign in with GitHub");
+        expect(guest.signIn).toHaveBeenCalled();
     });
 });
 
-test("signed-in people see their rooms and can open one", async () => {
-    useAuth.mockReturnValue(signedIn);
-    callRooms.mockResolvedValue({
-        rooms: [{ id: "room-1", name: "Interview prep", isPrivate: true, role: "owner" }],
+describe("signed-in people", () => {
+    beforeEach(() => useAuth.mockReturnValue(signedIn));
+
+    test("see their rooms and can open one", async () => {
+        callRooms.mockResolvedValue({
+            rooms: [
+                {
+                    id: "room-1",
+                    name: "Interview prep",
+                    isPrivate: true,
+                    role: "viewer",
+                    updatedAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+                },
+            ],
+        });
+        render(<HomePage />);
+        const room = await screen.findByRole("button", { name: /Interview prep/ });
+        expect(room).toHaveTextContent("Edited 2 hours ago");
+        expect(room).toHaveTextContent("View only");
+        fireEvent.click(room);
+        expectRoom("room-1", "ann-dev");
     });
-    render(<HomePage />);
-    fireEvent.click(await screen.findByText("Interview prep"));
-    expect(mockNavigate).toHaveBeenCalledWith("/editor/room-1", {
-        state: { username: "ann-dev" },
+
+    test("can create their first room", async () => {
+        callRooms.mockImplementation(async (method) =>
+            method === "POST" ? { id: "new-room" } : { rooms: [] }
+        );
+        render(<HomePage />);
+        await screen.findByText("Create your first room");
+        click("New room");
+        type("Name", "Interview prep");
+        fireEvent.click(screen.getByLabelText(/Public/));
+        click("Create and open");
+        await waitFor(() => expectRoom("new-room", "ann-dev"));
+        expect(callRooms).toHaveBeenCalledWith("POST", "", {
+            name: "Interview prep",
+            isPrivate: false,
+        });
+    });
+
+    test("can join with a room ID, and close the window with Escape", async () => {
+        render(<HomePage />);
+        fireEvent.click(await screen.findByText("Join a room with an ID or link"));
+        type("Room ID or invite link", "my-room");
+        click("Join");
+        expectRoom("my-room", "ann-dev");
+        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+        expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    test("can try again when their rooms don't load", async () => {
+        callRooms.mockRejectedValueOnce(new Error("Can't reach the server"));
+        render(<HomePage />);
+        fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+        expect(await screen.findByText("Create your first room")).toBeInTheDocument();
     });
 });
 
 test("an invite link waits until the person has signed in", async () => {
     window.location.hash = "#invite=secret";
     const { rerender } = render(<HomePage />);
-    expect(screen.getByText(/You've been invited/)).toBeInTheDocument();
+    expect(screen.getByText("You're invited to a room")).toBeInTheDocument();
     expect(window.location.hash).toBe("");
     expect(callRooms).not.toHaveBeenCalled();
 
-    callRooms.mockImplementation(async (method) =>
-        method === "POST" ? { roomId: "room-1" } : { rooms: [] }
-    );
+    callRooms.mockResolvedValue({ roomId: "room-1" });
     useAuth.mockReturnValue(signedIn);
     rerender(<HomePage />);
-    await waitFor(() =>
-        expect(mockNavigate).toHaveBeenCalledWith("/editor/room-1", {
-            state: { username: "ann-dev" },
-        })
-    );
+    await waitFor(() => expectRoom("room-1", "ann-dev"));
     expect(callRooms).toHaveBeenCalledWith("POST", "/accept-invite", { token: "secret" });
+});
+
+test("an invite link that no longer works goes back to My rooms", async () => {
+    window.location.hash = "#invite=old";
+    useAuth.mockReturnValue(signedIn);
+    callRooms.mockRejectedValueOnce(new Error("This invite link has expired"));
+    render(<HomePage />);
+    expect(await screen.findByText("Create your first room")).toBeInTheDocument();
+    expect(toast.error).toHaveBeenCalledWith("This invite link has expired");
 });

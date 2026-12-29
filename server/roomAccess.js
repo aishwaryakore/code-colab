@@ -41,7 +41,8 @@ const createRoom = (roomId, user, name = null, isPrivate = false) =>
 
 const listRooms = async (user) => {
     const { rows } = await pool.query(
-        `SELECT rooms.id, rooms.name, rooms.is_private AS "isPrivate", room_members.role
+        `SELECT rooms.id, rooms.name, rooms.is_private AS "isPrivate", room_members.role,
+                rooms.updated_at AS "updatedAt"
          FROM room_members JOIN rooms ON rooms.id = room_members.room_id
          WHERE room_members.user_id = $1
          ORDER BY rooms.updated_at DESC LIMIT 100`,

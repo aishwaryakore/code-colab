@@ -4,17 +4,18 @@ import Editor from './Editor'
 import { initSocket } from '../Socket'
 import { useLocation, useParams, useNavigate, Navigate } from 'react-router-dom'
 import { toast } from "react-hot-toast";
-import { FaSignOutAlt } from "react-icons/fa";
-import { FaCog, FaLock, FaRegClipboard } from "react-icons/fa";
+import { FaCog, FaLock, FaRegClipboard, FaSignOutAlt, FaUserPlus } from "react-icons/fa";
+import "../home.css";
 import Terminal from './Terminal'
 import VersionHistory from './VersionHistory'
 import RoomSettings from './RoomSettings'
+import InviteDialog from './InviteDialog'
 
 const EditorPage = () => {
     const [members, setMembers] = useState([])
     const [room, setRoom] = useState({}); // name, isPrivate, and your role
-    const [showSettings, setShowSettings] = useState(false);
-    const closeSettings = useCallback(() => setShowSettings(false), []);
+    const [dialog, setDialog] = useState(null); // "invite", "settings" or null
+    const closeDialog = useCallback(() => setDialog(null), []);
     const canEdit = room.role !== "viewer";
 
     const { roomId } = useParams();
@@ -114,7 +115,7 @@ const EditorPage = () => {
             <div className="row flex-grow-1">
                 {/* Sidebar */}
                 <div
-                    className="col-md-2 d-flex flex-column"
+                    className="cc-sidebar col-md-2 d-flex flex-column"
                     style={{ backgroundColor: "#3b4252", color: "#eceff4" }}
                 >
                     <img
@@ -155,6 +156,39 @@ const EditorPage = () => {
                         ))}
                     </div>
                     <hr style={{ borderColor: "#4c566a" }} />
+                    <div className="px-2">
+                        {room.role === "owner" && (
+                            <button
+                                className="btn w-100 mb-2 d-flex align-items-center justify-content-center"
+                                onClick={() => setDialog("invite")}
+                                style={{
+                                    backgroundColor: "#88c0d0",
+                                    border: "none",
+                                    color: "#2e3440",
+                                    fontWeight: "bold",
+                                }}
+                            >
+                                <FaUserPlus size={18} style={{ marginRight: "8px" }} />
+                                Invite people
+                            </button>
+                        )}
+                        {/* in a private room, the ID alone doesn't let anyone in */}
+                        {room.role && room.role !== "owner" && !room.isPrivate && (
+                            <button
+                                className="btn w-100 mb-2 d-flex align-items-center justify-content-center"
+                                onClick={copyRoomId}
+                                style={{
+                                    backgroundColor: "#88c0d0",
+                                    border: "none",
+                                    color: "#2e3440",
+                                    fontWeight: "bold",
+                                }}
+                            >
+                                <FaRegClipboard size={18} style={{ marginRight: "8px" }} />
+                                Copy room ID
+                            </button>
+                        )}
+                    </div>
                     {socketRef.current && (
                         <VersionHistory
                             socketRef={socketRef}
@@ -163,11 +197,11 @@ const EditorPage = () => {
                             onRestore={(code) => editorRef.current.setValue(code)}
                         />
                     )}
-                    <div className="mt-auto mb-3 px-2">
+                    <div className="mb-3 px-2">
                         {room.role === "owner" && (
                             <button
                                 className="btn w-100 mb-2 d-flex align-items-center justify-content-center"
-                                onClick={() => setShowSettings(true)}
+                                onClick={() => setDialog("settings")}
                                 style={{
                                     backgroundColor: "#4c566a",
                                     border: "none",
@@ -180,19 +214,6 @@ const EditorPage = () => {
                             </button>
                         )}
                         <button
-                            className="btn w-100 mb-2 d-flex align-items-center justify-content-center"
-                            onClick={copyRoomId}
-                            style={{
-                                backgroundColor: "#88c0d0",
-                                border: "none",
-                                color: "#2e3440",
-                                fontWeight: "bold",
-                            }}
-                        >
-                            <FaRegClipboard size={18} style={{ marginRight: "8px" }} />
-                            Room ID
-                        </button>
-                        <button
                             className="btn w-100 d-flex align-items-center justify-content-center"
                             onClick={leaveRoom}
                             style={{
@@ -203,7 +224,7 @@ const EditorPage = () => {
                             }}
                         >
                             <FaSignOutAlt size={18} style={{ marginRight: "8px" }} />
-                            Leave
+                            Leave room
                         </button>
                     </div>
                 </div>
@@ -235,8 +256,15 @@ const EditorPage = () => {
                     )}
                 </div>
             </div>
-            {showSettings && room.role === "owner" && (
-                <RoomSettings roomId={roomId} onClose={closeSettings} />
+            {dialog === "settings" && room.role === "owner" && (
+                <RoomSettings roomId={roomId} onClose={closeDialog} />
+            )}
+            {dialog === "invite" && room.role === "owner" && (
+                <InviteDialog
+                    roomId={roomId}
+                    isPrivate={room.isPrivate}
+                    onClose={closeDialog}
+                />
             )}
         </div>
     )

@@ -4,6 +4,15 @@ const INVITE_KEY = "code-colab-invite"; // survives the trip to GitHub and back
 
 export const createInviteLink = (token) => `${window.location.origin}/#invite=${token}`;
 
+// People may paste an invite link, a link to a room, or just a room ID
+export const parseRoomInput = (input) => {
+    const text = input.trim();
+    const invite = text.match(/#invite=([\w-]+)/);
+    if (invite) return { invite: invite[1] };
+    const link = text.match(/\/editor\/([^/?#]+)/);
+    return { roomId: link ? decodeURIComponent(link[1]) : text };
+};
+
 const readInvite = () => {
     const token = new URLSearchParams(window.location.hash.slice(1)).get("invite");
     if (token) {
@@ -27,5 +36,9 @@ export const useInvite = () => {
         sessionStorage.removeItem(INVITE_KEY);
         setInvite(null);
     };
-    return [invite, clearInvite];
+    const openInvite = (token) => {
+        sessionStorage.setItem(INVITE_KEY, token);
+        setInvite(token);
+    };
+    return { invite, openInvite, clearInvite };
 };

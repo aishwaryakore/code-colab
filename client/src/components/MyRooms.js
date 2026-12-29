@@ -1,99 +1,112 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { toast } from "react-hot-toast";
-import { useNavigate } from "react-router-dom";
 import { FaGlobe, FaLock } from "react-icons/fa";
 import { callRooms } from "../api";
+import { timeAgo } from "../timeAgo";
+import Header from "./Header";
+import JoinRoomDialog from "./JoinRoomDialog";
+import NewRoomDialog from "./NewRoomDialog";
 
-const MyRooms = ({ username }) => {
-    const navigate = useNavigate();
+const describeRole = ({ role, isPrivate }) => {
+    if (role === "owner") return "Owner";
+    // anyone can edit a public room, even its viewers
+    return role === "viewer" && isPrivate ? "View only" : "Can edit";
+};
+
+// What people see when they are signed in
+const MyRooms = ({ user, signOut, openRoom, openInvite }) => {
     const [rooms, setRooms] = useState(null); // null while loading
-    const [name, setName] = useState("");
-    const [isPrivate, setIsPrivate] = useState(true);
-    const [isCreating, setIsCreating] = useState(false);
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [dialog, setDialog] = useState(null); // "new", "join" or null
+    const closeDialog = useCallback(() => setDialog(null), []);
 
-    useEffect(() => {
+    const loadRooms = useCallback(() => {
+        setLoadFailed(false);
         callRooms("GET")
             .then((data) => setRooms(data.rooms))
             .catch((err) => {
-                setRooms([]);
+                setLoadFailed(true);
                 toast.error(err.message);
             });
     }, []);
 
-    const open = (roomId) => navigate(`/editor/${roomId}`, { state: { username } });
+    useEffect(loadRooms, [loadRooms]);
 
-    const createRoom = async (e) => {
-        e.preventDefault();
-        setIsCreating(true);
-        try {
-            const { id } = await callRooms("POST", "", { name, isPrivate });
-            open(id);
-        } catch (err) {
-            toast.error(err.message);
-            setIsCreating(false);
-        }
-    };
+    const renderRooms = () => (
+        <main className="cc-rooms-page">
+            <div className="cc-rooms-top">
+                <h1>My rooms</h1>
+                <button className="cc-button" onClick={() => setDialog("join")}>
+                    Join a room
+                </button>
+                <button className="cc-button cc-primary" onClick={() => setDialog("new")}>
+                    New room
+                </button>
+            </div>
+            {loadFailed ? (
+                <p className="cc-text">
+                    Your rooms couldn't be loaded.
+                    <button className="cc-link" onClick={loadRooms}>
+                        Try again
+                    </button>
+                </p>
+            ) : (
+                !rooms && <p className="cc-text">Loading your rooms...</p>
+            )}
+            {rooms && (
+                <ul className="cc-rooms">
+                    {rooms.map((room) => (
+                        <li key={room.id}>
+                            <button className="cc-room" onClick={() => openRoom(room.id)}>
+                                {room.isPrivate ? (
+                                    <FaLock title="Private" color="#ebcb8b" />
+                                ) : (
+                                    <FaGlobe title="Public" color="#a3be8c" />
+                                )}
+                                <span className="cc-room-name">
+                                    {room.name || room.id}
+                                    <small>Edited {timeAgo(room.updatedAt)}</small>
+                                </span>
+                                <span className="cc-room-role">{describeRole(room)}</span>
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </main>
+    );
+
+    const renderFirstVisit = () => (
+        <main className="cc-center">
+            <div className="cc-column align-items-center text-center">
+                <div>
+                    <h1 className="cc-title">Create your first room</h1>
+                    <p className="cc-text">
+                        Your code is saved as you type, and your rooms will be listed here.
+                    </p>
+                </div>
+                <button className="cc-button cc-primary" onClick={() => setDialog("new")}>
+                    New room
+                </button>
+                <button className="cc-link" onClick={() => setDialog("join")}>
+                    Join a room with an ID or link
+                </button>
+            </div>
+        </main>
+    );
 
     return (
-        <div style={{ color: "#eceff4", textAlign: "left" }}>
-            <hr style={{ borderColor: "#4c566a" }} />
-            <h5>My rooms</h5>
-            {rooms === null && <p>Loading...</p>}
-            {rooms?.length === 0 && <p>No rooms yet. Create one below.</p>}
-            <div style={{ maxHeight: "200px", overflowY: "auto" }}>
-                {rooms?.map((room) => (
-                    <button
-                        key={room.id}
-                        className="btn w-100 mb-2 d-flex align-items-center"
-                        onClick={() => open(room.id)}
-                        style={{ backgroundColor: "#434c5e", color: "#eceff4", border: "none" }}
-                    >
-                        {room.isPrivate ? (
-                            <FaLock title="Private" className="flex-shrink-0" />
-                        ) : (
-                            <FaGlobe title="Public" className="flex-shrink-0" />
-                        )}
-                        <span className="mx-2 text-truncate">{room.name || room.id}</span>
-                        <small className="ms-auto" style={{ opacity: 0.7 }}>
-                            {room.role}
-                        </small>
-                    </button>
-                ))}
-            </div>
-
-            <form onSubmit={createRoom} className="mt-2">
-                <input
-                    type="text"
-                    className="form-control mb-2"
-                    placeholder="New room name"
-                    value={name}
-                    maxLength={60}
-                    onChange={(e) => setName(e.target.value)}
-                    style={{
-                        backgroundColor: "#434c5e",
-                        color: "#eceff4",
-                        border: "1px solid #4c566a",
-                    }}
+        <div className="cc-page">
+            <Header user={user} signOut={signOut} />
+            {rooms?.length === 0 ? renderFirstVisit() : renderRooms()}
+            {dialog === "new" && <NewRoomDialog openRoom={openRoom} onClose={closeDialog} />}
+            {dialog === "join" && (
+                <JoinRoomDialog
+                    openRoom={openRoom}
+                    openInvite={openInvite}
+                    onClose={closeDialog}
                 />
-                <div className="d-flex align-items-center">
-                    <label>
-                        <input
-                            type="checkbox"
-                            className="form-check-input me-2"
-                            checked={isPrivate}
-                            onChange={(e) => setIsPrivate(e.target.checked)}
-                        />
-                        Private
-                    </label>
-                    <button
-                        className="btn btn-sm ms-auto"
-                        disabled={isCreating}
-                        style={{ backgroundColor: "#a3be8c", color: "#2e3440", fontWeight: "bold" }}
-                    >
-                        {isCreating ? "Creating..." : "Create room"}
-                    </button>
-                </div>
-            </form>
+            )}
         </div>
     );
 };

@@ -1,0 +1,307 @@
+/* The guest page, My rooms and the pop-up windows */
+.cc-page {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: #2e3440;
+    color: #eceff4;
+}
+
+.cc-header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    padding: 14px 24px;
+    font-size: 15px;
+}
+.cc-header-line {
+    border-bottom: 1px solid #434c5e;
+}
+.cc-logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-right: auto;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.cc-center {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 24px 72px;
+}
+.cc-column {
+    width: 100%;
+    max-width: 460px;
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+}
+.cc-title {
+    margin: 0 0 12px;
+    font-size: clamp(30px, 8vw, 40px);
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+}
+.cc-text {
+    margin: 0;
+    font-size: 17px;
+    line-height: 1.5;
+    color: #d8dee9;
+}
+.cc-small {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.5;
+    color: #d8dee9;
+}
+
+.cc-button,
+.cc-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 46px;
+    padding: 0 20px;
+    border: 0;
+    border-radius: 8px;
+    background: #4c566a;
+    color: #eceff4;
+    font-size: 16px;
+    font-weight: 600;
+}
+.cc-button:hover:not(:disabled) {
+    background: #5a657b;
+}
+.cc-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+.cc-primary {
+    background: #88c0d0;
+    color: #2e3440;
+    font-weight: 700;
+}
+.cc-primary:hover:not(:disabled) {
+    background: #9dcddb;
+}
+.cc-link {
+    padding: 0 8px;
+    background: none;
+    color: #88c0d0;
+}
+.cc-link:hover {
+    color: #a9d5e2;
+    text-decoration: underline;
+}
+.cc-danger {
+    color: #ff9aa2;
+}
+.cc-button:focus-visible,
+.cc-link:focus-visible,
+.cc-input:focus-visible,
+.cc-room:focus-visible,
+.cc-choice:has(input:focus-visible) {
+    outline: 3px solid #ebcb8b;
+    outline-offset: 2px;
+}
+.cc-room:focus-visible {
+    outline-offset: -3px;
+}
+
+.cc-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.cc-label {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+}
+.cc-input {
+    width: 100%;
+    min-width: 0;
+    height: 48px;
+    padding: 0 14px;
+    border: 1px solid #7b88a1;
+    border-radius: 8px;
+    background: #3b4252;
+    color: #eceff4;
+    font-size: 16px;
+}
+.cc-input::placeholder {
+    color: #b6bfcd;
+    opacity: 1;
+}
+.cc-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.cc-divided {
+    padding-top: 24px;
+    border-top: 1px solid #4c566a;
+}
+
+/* My rooms */
+.cc-rooms-page {
+    width: 100%;
+    max-width: 808px;
+    margin: 0 auto;
+    padding: 48px 24px 72px;
+}
+.cc-rooms-top {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px 8px;
+    margin-bottom: 28px;
+}
+.cc-rooms-top h1 {
+    margin: 0 auto 0 0;
+    font-size: 34px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+.cc-rooms {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    list-style: none;
+    border-radius: 12px;
+    background: #3b4252;
+}
+.cc-rooms li + li {
+    border-top: 1px solid #4c566a;
+}
+.cc-room {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 16px 20px;
+    border: 0;
+    background: none;
+    color: #eceff4;
+    text-align: left;
+}
+.cc-room:hover {
+    background: #434c5e;
+}
+.cc-room-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 17px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.cc-room-name small {
+    display: block;
+    margin-top: 2px;
+    font-size: 14px;
+    font-weight: 400;
+    color: #cbd3e0;
+}
+.cc-room-role {
+    flex-shrink: 0;
+    font-size: 14px;
+    color: #cbd3e0;
+}
+
+/* The buttons beside the editor */
+.cc-sidebar .btn {
+    padding-left: 6px;
+    padding-right: 6px;
+    font-size: 15px;
+}
+
+/* Pop-up windows */
+.cc-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1050;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(20, 23, 30, 0.72);
+}
+.cc-dialog {
+    width: 100%;
+    max-width: 460px;
+    max-height: 90vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    padding: 28px;
+    border-radius: 14px;
+    background: #3b4252;
+    color: #eceff4;
+}
+.cc-dialog:focus {
+    outline: none;
+}
+.cc-dialog h2 {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 700;
+}
+.cc-dialog h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+}
+.cc-dialog .cc-input {
+    background: #2e3440;
+}
+.cc-choices {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.cc-choice {
+    display: flex;
+    gap: 12px;
+    padding: 14px;
+    border-radius: 8px;
+    background: #2e3440;
+    cursor: pointer;
+}
+.cc-choice input {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    margin: 2px 0 0;
+    accent-color: #88c0d0;
+}
+.cc-choice span {
+    display: block;
+}
+
+@media (max-width: 480px) {
+    .cc-header {
+        padding: 12px 16px;
+    }
+    .cc-header .cc-button {
+        padding: 0 12px;
+        font-size: 14px;
+    }
+    .cc-rooms-top h1 {
+        width: 100%;
+    }
+    .cc-dialog {
+        padding: 22px 18px;
+    }
+}

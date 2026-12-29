@@ -285,7 +285,9 @@ test("My rooms lists the rooms someone belongs to", async () => {
 
     const find = async (person) =>
         (await call(person, "GET", "")).rooms.find((room) => room.id === roomId);
-    assert.deepEqual(await find(ann), {
+    const { updatedAt, ...room } = await find(ann);
+    assert.ok(Date.now() - new Date(updatedAt) < 60_000);
+    assert.deepEqual(room, {
         id: roomId,
         name: "Renamed",
         isPrivate: true,
@@ -293,6 +295,23 @@ test("My rooms lists the rooms someone belongs to", async () => {
     });
     assert.equal((await find(bob)).role, "viewer");
     assert.equal(await find(eve), undefined);
+});
+
+test("My rooms puts the most recently edited room first", async () => {
+    const { ann } = people;
+    const older = await createRoom(ann);
+    const newer = await createRoom(ann);
+    const order = async () =>
+        (await call(ann, "GET", "")).rooms
+            .map((room) => room.id)
+            .filter((id) => id === older || id === newer);
+    assert.deepEqual(await order(), [newer, older]);
+
+    const user = await join(ann, older);
+    user.type("edited");
+    await user.ask("list-versions"); // by now the server has the edit
+    user.leave(); // leaving saves the room
+    await waitFor(async () => (await order())[0] === older, "the edited room to come first");
 });
 
 test("whoever first opens a new room ID owns it, unless they are a guest", async () => {
