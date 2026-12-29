@@ -1,6 +1,7 @@
 const RUNS_PER_MINUTE = 10; // per person
 const RUNS_PER_DAY = 3000; // for the whole app, to protect the API quota
 const MAX_CODE_LENGTH = 50000; // characters
+const MAX_INPUT_LENGTH = 10000;
 const MINUTE = 60 * 1000;
 
 const recentRuns = new Map(); // person -> times of their runs in the last minute
@@ -11,7 +12,7 @@ const getRecentRuns = (person, now) =>
     (recentRuns.get(person) || []).filter((time) => now - time < MINUTE);
 
 // Returns null if the run is allowed, or the reason it isn't
-const startRun = (person, roomId, code) => {
+const startRun = (person, roomId, code, input = "") => {
     const now = Date.now();
 
     if (typeof code !== "string" || !code.trim()) {
@@ -19,6 +20,9 @@ const startRun = (person, roomId, code) => {
     }
     if (code.length > MAX_CODE_LENGTH) {
         return { error: "This code is too long to run." };
+    }
+    if (typeof input !== "string" || input.length > MAX_INPUT_LENGTH) {
+        return { error: "The input is too long." };
     }
     if (busyRooms.has(roomId)) {
         return { error: "Code is already running in this room.", busy: true };

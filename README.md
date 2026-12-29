@@ -12,7 +12,7 @@
 
 - **Edit at the same time.** Everyone's changes merge without overwriting each other, even when two people type on the same line. Changes made while offline sync on reconnect.
 - **Live cursors.** See where each person is typing, with their name and color.
-- **Run code.** Pick from 14 languages. Output appears for everyone in the room, with limits to prevent abuse.
+- **Run code in 14 languages.** Add input for programs that ask for it. The language, input and output are the same for everyone in the room, and run limits prevent abuse.
 - **Join with a link.** Guests only need to enter a name.
 - **Sign in with GitHub.** Keep a list of your rooms and come back to them later.
 - **Private rooms and roles.** Invite people as editors or viewers. The server checks every action, not just the buttons.

@@ -51,3 +51,9 @@ test("empty and very long code is rejected", () => {
     assert.ok(startRun("ann", "room", "   ").error);
     assert.ok(startRun("ann", "room", "a".repeat(50_001)).error);
 });
+
+test("very long input is rejected", () => {
+    assert.ok(startRun("ann", "room", "code", "a".repeat(10_001)).error);
+    assert.ok(startRun("ann", "room", "code", { not: "text" }).error);
+    assert.equal(startRun("ann", "room", "code", "a".repeat(10_000)), null);
+});

@@ -40,3 +40,12 @@
         min-height: 260px;
     }
 }
+
+/* Clearer code colors: plain names in white, built-in functions in blue */
+.cm-s-dracula span.cm-variable {
+    color: #f8f8f2;
+}
+
+.cm-s-dracula span.cm-builtin {
+    color: #8be9fd;
+}

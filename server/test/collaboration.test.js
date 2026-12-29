@@ -197,3 +197,28 @@ test("running code shows the output to everyone in the room", async () => {
     assert.equal(bob.received("code-output")[0].data.result, "hello from the API");
     assert.equal(codeApi.requests.at(-1).language, "c++");
 });
+
+test("a program gets the input that was typed for it", async () => {
+    const ann = await join("Ann");
+    await ann.ask("execute-code", { code: "print(input())", language: "python", input: "5\n7" });
+
+    await waitFor(() => ann.received("code-output").length, "the output to arrive");
+    assert.equal(codeApi.requests.at(-1).stdin, "5\n7");
+});
+
+test("the language and input are shared and kept after everyone leaves", async () => {
+    const ann = await join("Ann");
+    const bob = await join("Bob");
+    const language = (user) => user.doc.getMap("settings").get("language");
+    const input = (user) => user.doc.getText("input").toString();
+
+    ann.doc.getMap("settings").set("language", "python");
+    bob.doc.getText("input").insert(0, "42");
+    await waitFor(() => language(bob) === "python" && input(ann) === "42", "both to match");
+    ann.leave();
+    bob.leave();
+
+    const cara = await join("Cara");
+    assert.equal(language(cara), "python");
+    assert.equal(input(cara), "42");
+});

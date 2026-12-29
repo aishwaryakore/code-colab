@@ -1,5 +1,4 @@
 import React, { useEffect, useRef } from 'react'
-import "codemirror/mode/javascript/javascript";
 import "codemirror/theme/dracula.css";
 import "codemirror/addon/edit/closetag";
 import "codemirror/addon/edit/closebrackets";
@@ -14,9 +13,21 @@ import {
     removeAwarenessStates,
 } from "y-protocols/awareness";
 import "./cursors.css";
+import { getLanguage } from "../languages";
 
-const Editor = ({ socketRef, editorRef, roomId, user, canEdit, onCodeChange }) => {
-    const docRef = useRef(null); // this browser's copy of the shared document
+// docRef holds this browser's copy of the shared document: the code, the program's
+// input and the room's language. Terminal uses it too.
+const Editor = ({
+    socketRef,
+    editorRef,
+    docRef,
+    roomId,
+    user,
+    canEdit,
+    language,
+    onLanguageChange,
+    onCodeChange,
+}) => {
     const awarenessRef = useRef(null); // everyone's name, color and cursor
 
     // Create the editor and connect it to a Yjs document
@@ -24,7 +35,7 @@ const Editor = ({ socketRef, editorRef, roomId, user, canEdit, onCodeChange }) =
         const editor = CodeMirror.fromTextArea(
             document.getElementById("realtimeEditor"),
             {
-                mode: { name: "javascript", json: true },
+                mode: getLanguage(language).mode,
                 theme: "dracula",
                 autoCloseTags: true,
                 autoCloseBrackets: true,
@@ -44,6 +55,10 @@ const Editor = ({ socketRef, editorRef, roomId, user, canEdit, onCodeChange }) =
             yUndoManager: undoManager,
         });
         docRef.current = doc;
+
+        // Runs when anyone in the room picks a language, including you
+        const settings = doc.getMap("settings");
+        settings.observe(() => onLanguageChange(getLanguage(settings.get("language")).id));
         awarenessRef.current = awareness;
 
         return () => {
@@ -55,6 +70,11 @@ const Editor = ({ socketRef, editorRef, roomId, user, canEdit, onCodeChange }) =
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- create the editor only once
     }, []);
+
+    // Color the code for the room's language
+    useEffect(() => {
+        editorRef.current.setOption("mode", getLanguage(language).mode);
+    }, [editorRef, language]);
 
     // Put your name and color on your cursor
     useEffect(() => {

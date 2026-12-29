@@ -14,6 +14,7 @@ import RoomLinkPrompt from './RoomLinkPrompt'
 import ServerNotice from './ServerNotice'
 import { useAuth } from '../AuthContext'
 import { createRoomLink } from '../invites'
+import { LANGUAGES } from '../languages'
 import { waitForServer } from '../server'
 
 const TITLE = document.title;
@@ -31,6 +32,8 @@ const Room = ({ roomId, username }) => {
     const navigate = useNavigate();
     const codeRef = useRef(null);
     const editorRef = useRef(null);
+    const docRef = useRef(null); // the shared document, created by Editor
+    const [language, setLanguage] = useState(LANGUAGES[0].id); // same for everyone
 
     useEffect(() => {
         let hasLeft = false;
@@ -268,6 +271,9 @@ const Room = ({ roomId, username }) => {
                         canEdit={canEdit}
                         socketRef={socketRef}
                         editorRef={editorRef}
+                        docRef={docRef}
+                        language={language}
+                        onLanguageChange={setLanguage}
                         roomId={roomId}
                         user={members.find((m) => m.socketId === socketRef.current?.id)}
                         onCodeChange={(code) => {
@@ -279,6 +285,8 @@ const Room = ({ roomId, username }) => {
                             socketRef={socketRef}
                             roomId={roomId}
                             codeRef={codeRef}
+                            docRef={docRef}
+                            language={language}
                             canEdit={canEdit}
                         />
                     )}

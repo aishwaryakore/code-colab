@@ -1,11 +1,31 @@
 import React, { useState, useEffect } from "react";
 import { toast } from "react-hot-toast";
+import { LANGUAGES, getLanguage } from "../languages";
+import ProgramInput from "./ProgramInput";
 
-const Terminal = ({ socketRef, roomId, codeRef, canEdit }) => {
+const Terminal = ({ socketRef, roomId, codeRef, docRef, language, canEdit }) => {
     const [output, setOutput] = useState("");
-    const [language, setLanguage] = useState("javascript");
     const [isRunning, setIsRunning] = useState(false);
     const [runningMessage, setRunningMessage] = useState("");
+
+    const [hasInput, setHasInput] = useState(false);
+    const [isInputOpen, setIsInputOpen] = useState(false);
+
+    // Saved in the shared document, so it changes for everyone in the room
+    const pickLanguage = (id) => docRef.current.getMap("settings").set("language", id);
+
+    // Show the input box when someone adds input, so nobody runs code without noticing it
+    useEffect(() => {
+        const input = docRef.current.getText("input");
+        const checkInput = () => setHasInput(input.length > 0);
+        checkInput();
+        input.observe(checkInput);
+        return () => input.unobserve(checkInput);
+    }, [docRef, canEdit]); // the document is replaced when your access changes
+
+    useEffect(() => {
+        if (hasInput) setIsInputOpen(true);
+    }, [hasInput]);
 
     const runCode = () => {
         if (isRunning || !socketRef.current || !codeRef.current) return;
@@ -16,7 +36,12 @@ const Terminal = ({ socketRef, roomId, codeRef, canEdit }) => {
 
         socketRef.current.emit(
             "execute-code",
-            { roomId, code: codeRef.current, language },
+            {
+                roomId,
+                code: codeRef.current,
+                language,
+                input: docRef.current.getText("input").toString(),
+            },
             ({ error, busy }) => {
                 if (!error) return;
                 toast.error(error, { id: "run-limit" });
@@ -32,7 +57,7 @@ const Terminal = ({ socketRef, roomId, codeRef, canEdit }) => {
 
         const handleRunning = ({ username, language }) => {
             setOutput("");
-            setRunningMessage(`${username || "Someone"} is running ${language} code...`);
+            setRunningMessage(`${username || "Someone"} is running ${getLanguage(language).name} code...`);
             setIsRunning(true);
         };
 
@@ -68,55 +93,58 @@ const Terminal = ({ socketRef, roomId, codeRef, canEdit }) => {
                 backgroundColor: "#1e1e1e",
                 color: "#d4d4d4",
                 padding: "1rem",
-                minHeight: "150px",
+                minHeight: isInputOpen ? "215px" : "150px",
                 fontFamily: "monospace",
                 overflowY: "auto",
                 marginTop: "8px",
             }}
         >
-            <div style={{ marginBottom: "0.5rem" }}>Terminal Output:</div>
+            {/* side by side, or below each other on a phone */}
+            <div className="d-flex flex-wrap" style={{ gap: "16px" }}>
+                <div style={{ flex: "1 1 260px", minWidth: 0 }}>
+                    <div style={{ marginBottom: "0.5rem" }}>Terminal Output:</div>
 
-            {isRunning ? (
-                <div
-                    className="d-flex align-items-center mb-3"
-                    role="status"
-                    style={{ color: "#88c0d0" }}
-                >
-                    <span
-                        className="spinner-border spinner-border-sm"
-                        aria-hidden="true"
-                        style={{ marginRight: "8px" }}
-                    />
-                    {runningMessage}
+                    {isRunning ? (
+                        <div
+                            className="d-flex align-items-center mb-3"
+                            role="status"
+                            style={{ color: "#88c0d0" }}
+                        >
+                            <span
+                                className="spinner-border spinner-border-sm"
+                                aria-hidden="true"
+                                style={{ marginRight: "8px" }}
+                            />
+                            {runningMessage}
+                        </div>
+                    ) : (
+                        <pre style={{ whiteSpace: "pre-wrap", wordWrap: "break-word" }}>
+                            {output}
+                        </pre>
+                    )}
                 </div>
-            ) : (
-                <pre style={{ whiteSpace: "pre-wrap", wordWrap: "break-word" }}>
-                    {output}
-                </pre>
-            )}
+                {isInputOpen && (
+                    <ProgramInput
+                        key={canEdit ? "edit" : "view"}
+                        docRef={docRef}
+                        canEdit={canEdit}
+                    />
+                )}
+            </div>
 
             <div className="d-flex align-items-center mt-2">
                 <select
                     value={language}
-                    onChange={(e) => setLanguage(e.target.value)}
+                    aria-label="Language for everyone in this room"
+                    onChange={(e) => pickLanguage(e.target.value)}
                     disabled={isRunning || !canEdit}
                     style={{ marginRight: "8px", padding: "0.3rem" }}
                 >
-                    <option value="javascript">JavaScript</option>
-                    <option value="python">Python</option>
-                    <option value="cpp">C++</option>
-                    <option value="c">C</option>
-                    <option value="java">Java</option>
-                    <option value="go">Go</option>
-                    <option value="rust">Rust</option>
-                    <option value="ruby">Ruby</option>
-                    <option value="php">PHP</option>
-                    <option value="swift">Swift</option>
-                    <option value="typescript">TypeScript</option>
-                    <option value="kotlin">Kotlin</option>
-                    <option value="r">R</option>
-                    <option value="perl">Perl</option>
-                    {/* Add more languages as needed */}
+                    {LANGUAGES.map(({ id, name }) => (
+                        <option key={id} value={id}>
+                            {name}
+                        </option>
+                    ))}
                 </select>
 
                 <button
@@ -134,6 +162,23 @@ const Terminal = ({ socketRef, roomId, codeRef, canEdit }) => {
                 >
                     {isRunning ? "Running..." : "Run"}
                 </button>
+
+                {(canEdit || hasInput) && (
+                    <button
+                        onClick={() => setIsInputOpen(!isInputOpen)}
+                        aria-expanded={isInputOpen}
+                        style={{
+                            backgroundColor: "#4c566a",
+                            border: "none",
+                            color: "#eceff4",
+                            fontWeight: "bold",
+                            padding: "0.5rem 1rem",
+                            marginLeft: "8px",
+                        }}
+                    >
+                        {isInputOpen ? "Hide input" : hasInput ? "Show input" : "Add input"}
+                    </button>
+                )}
             </div>
         </div>
     );

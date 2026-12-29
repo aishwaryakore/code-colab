@@ -246,14 +246,14 @@ io.on("connection", (socket) => {
         delete userSocketMap[socket.id];
     });
 
-    socket.on("execute-code", async ({ roomId, code, language = "javascript" }, ack) => {
+    socket.on("execute-code", async ({ roomId, code, language = "javascript", input = "" }, ack) => {
         if (typeof ack !== "function" || !isInRoom(roomId)) return;
         if (!canEdit(roomId)) return ack({ error: "You can only view this room" });
 
         // Signed-in people get their own limit. Guests share one per address.
         const { user } = socket.data;
         const person = user ? `user ${user.id}` : getAddress(socket);
-        const rejected = startRun(person, roomId, code);
+        const rejected = startRun(person, roomId, code, input);
         if (rejected) return ack(rejected); // only the person who clicked sees this
         ack({ started: true });
 
@@ -269,6 +269,7 @@ io.on("connection", (socket) => {
                     language: languageMap[language] || language,
                     version: "*",
                     files: [{ content: code }],
+                    stdin: input,
                 },
                 {
                     headers: { Authorization: CODE_API_KEY },
