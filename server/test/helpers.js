@@ -153,6 +153,7 @@ const joinRoom = async (name, roomId, token) => {
 };
 
 module.exports = {
+    TestUser,
     databaseUrl,
     serverUrl: `http://localhost:${PORT}`,
     joinRoom,

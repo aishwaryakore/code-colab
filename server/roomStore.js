@@ -85,18 +85,18 @@ const applyUpdate = (roomId, update) => {
 };
 
 // Returns false when there is nothing new to save
-const saveVersion = async (roomId, label, createdBy) => {
+const saveVersion = async (roomId, label, createdBy, createdById = null) => {
     const code = getCode(roomId);
     if (!code.trim()) return false;
 
     const { rowCount } = await pool.query(
-        `INSERT INTO room_versions (room_id, code, label, created_by)
-         SELECT $1::text, $2::text, $3::text, $4::text
+        `INSERT INTO room_versions (room_id, code, label, created_by, created_by_id)
+         SELECT $1::text, $2::text, $3::text, $4::text, $5::bigint
          WHERE $2::text IS DISTINCT FROM (
              SELECT code FROM room_versions
              WHERE room_id = $1::text ORDER BY id DESC LIMIT 1
          )`,
-        [roomId, code, label, createdBy]
+        [roomId, code, label, createdBy, createdById]
     );
     return rowCount > 0;
 };

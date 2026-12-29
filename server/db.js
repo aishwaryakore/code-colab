@@ -44,6 +44,34 @@ const initDb = () =>
             created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
             expires_at  TIMESTAMPTZ NOT NULL
         );
+
+        ALTER TABLE rooms ADD COLUMN IF NOT EXISTS name TEXT;
+        ALTER TABLE rooms ADD COLUMN IF NOT EXISTS is_private BOOLEAN NOT NULL DEFAULT false;
+        ALTER TABLE room_versions ADD COLUMN IF NOT EXISTS created_by_id BIGINT
+            REFERENCES users(id) ON DELETE SET NULL;
+
+        -- which users have access to which rooms
+        CREATE TABLE IF NOT EXISTS room_members (
+            room_id     TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+            user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            role        TEXT NOT NULL CHECK (role IN ('owner', 'editor', 'viewer')),
+            joined_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+            PRIMARY KEY (room_id, user_id)
+        );
+        CREATE INDEX IF NOT EXISTS room_members_user_idx ON room_members (user_id);
+        CREATE UNIQUE INDEX IF NOT EXISTS room_members_one_owner_idx
+            ON room_members (room_id) WHERE role = 'owner';
+
+        CREATE TABLE IF NOT EXISTS room_invites (
+            id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            token_hash  TEXT NOT NULL UNIQUE,
+            room_id     TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+            role        TEXT NOT NULL CHECK (role IN ('editor', 'viewer')),
+            created_by  BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+            expires_at  TIMESTAMPTZ NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS room_invites_room_idx ON room_invites (room_id);
     `);
 
 module.exports = { pool, initDb };

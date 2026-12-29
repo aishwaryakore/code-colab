@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { toast } from "react-hot-toast";
 
-const Terminal = ({ socketRef, roomId, codeRef }) => {
+const Terminal = ({ socketRef, roomId, codeRef, canEdit }) => {
     const [output, setOutput] = useState("");
     const [language, setLanguage] = useState("javascript");
     const [isRunning, setIsRunning] = useState(false);
@@ -99,7 +99,7 @@ const Terminal = ({ socketRef, roomId, codeRef }) => {
                 <select
                     value={language}
                     onChange={(e) => setLanguage(e.target.value)}
-                    disabled={isRunning}
+                    disabled={isRunning || !canEdit}
                     style={{ marginRight: "8px", padding: "0.3rem" }}
                 >
                     <option value="javascript">JavaScript</option>
@@ -121,15 +121,15 @@ const Terminal = ({ socketRef, roomId, codeRef }) => {
 
                 <button
                     onClick={runCode}
-                    disabled={isRunning}
+                    disabled={isRunning || !canEdit}
                     style={{
                         backgroundColor: "#88c0d0",
                         border: "none",
                         color: "#2e3440",
                         fontWeight: "bold",
                         padding: "0.5rem 1rem",
-                        cursor: isRunning ? "not-allowed" : "pointer",
-                        opacity: isRunning ? 0.6 : 1,
+                        cursor: isRunning || !canEdit ? "not-allowed" : "pointer",
+                        opacity: isRunning || !canEdit ? 0.6 : 1,
                     }}
                 >
                     {isRunning ? "Running..." : "Run"}

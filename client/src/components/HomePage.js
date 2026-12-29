@@ -1,9 +1,12 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { v4 as uuid } from "uuid";
 import toast from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
 import { FaGithub } from "react-icons/fa";
 import { useAuth } from "../AuthContext";
+import { callRooms } from "../api";
+import { useInvite } from "../invites";
+import MyRooms from "./MyRooms";
 
 const HomePage = () => {
 
@@ -13,6 +16,25 @@ const HomePage = () => {
     const [roomId, setRoomId] = useState("");
     const [guestName, setGuestName] = useState("");
     const username = user ? user.username : guestName.trim();
+    const [invite, clearInvite] = useInvite();
+    const usedInvite = useRef(null);
+
+    // Opened an invite link: once signed in, use it and go to the room
+    useEffect(() => {
+        if (!invite || !user || usedInvite.current === invite) return;
+        usedInvite.current = invite;
+        callRooms("POST", "/accept-invite", { token: invite })
+            .then(({ roomId }) => {
+                clearInvite();
+                navigate(`/editor/${roomId}`, { state: { username: user.username } });
+            })
+            .catch((err) => {
+                // if their sign-in expired, keep the invite for after they sign in again
+                if (err.status !== 401) clearInvite();
+                toast.error(err.message);
+            });
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- use each link once
+    }, [invite, user]);
 
     const generateRoomId = (e) => {
         e.preventDefault();
@@ -52,6 +74,14 @@ const HomePage = () => {
                                 className="img-fluid mx-auto d-block mb-3"
                                 style={{ maxWidth: "150px" }}
                             />
+                            {invite && !user && (
+                                <p
+                                    className="p-3 rounded"
+                                    style={{ backgroundColor: "#434c5e", color: "#eceff4" }}
+                                >
+                                    You've been invited to a room. Sign in with GitHub to join it.
+                                </p>
+                            )}
                             <h4 className="card-title mb-4" style={{ color: "#eceff4" }}>
                                 Enter Room ID
                             </h4>
@@ -152,6 +182,8 @@ const HomePage = () => {
                                     Generate Room ID
                                 </span>
                             </p>
+
+                            {user && <MyRooms username={user.username} />}
                         </div>
                     </div>
                 </div>

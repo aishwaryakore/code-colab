@@ -15,7 +15,7 @@ import {
 } from "y-protocols/awareness";
 import "./cursors.css";
 
-const Editor = ({ socketRef, editorRef, roomId, user, onCodeChange }) => {
+const Editor = ({ socketRef, editorRef, roomId, user, canEdit, onCodeChange }) => {
     const docRef = useRef(null); // this browser's copy of the shared document
     const awarenessRef = useRef(null); // everyone's name, color and cursor
 
@@ -29,6 +29,7 @@ const Editor = ({ socketRef, editorRef, roomId, user, onCodeChange }) => {
                 autoCloseTags: true,
                 autoCloseBrackets: true,
                 lineNumbers: true,
+                readOnly: !canEdit,
             }
         );
         editor.setSize(null, "100%");
@@ -101,12 +102,15 @@ const Editor = ({ socketRef, editorRef, roomId, user, onCodeChange }) => {
         // Your cursor moved: tell everyone
         const sendCursor = (changes, origin) => {
             const state = awareness.getLocalState();
-            if (origin === "server" || !state) return;
+            if (origin === "server") return;
 
             // The cursor is cleared when you click outside the editor.
             // Keep sending the last position so others can still see it.
-            if (state.cursor) lastCursor = state.cursor;
-            const states = new Map([[doc.clientID, { ...state, cursor: lastCursor }]]);
+            // When the editor closes there is no state, which removes the cursor.
+            if (state?.cursor) lastCursor = state.cursor;
+            const states = new Map(
+                state ? [[doc.clientID, { ...state, cursor: lastCursor }]] : []
+            );
             const update = encodeAwarenessUpdate(awareness, [doc.clientID], states);
             socket.emit("cursor-update", { roomId, cursorId: doc.clientID, update });
         };

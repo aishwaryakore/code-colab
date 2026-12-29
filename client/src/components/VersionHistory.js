@@ -9,7 +9,7 @@ const buttonStyle = {
     fontWeight: "bold",
 };
 
-const VersionHistory = ({ socketRef, roomId, onRestore }) => {
+const VersionHistory = ({ socketRef, roomId, onRestore, canEdit }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [versions, setVersions] = useState([]);
 
@@ -65,14 +65,16 @@ const VersionHistory = ({ socketRef, roomId, onRestore }) => {
 
     return (
         <div className="px-2">
-            <button
-                className="btn w-100 mb-2 d-flex align-items-center justify-content-center"
-                onClick={saveVersion}
-                style={buttonStyle}
-            >
-                <FaSave size={16} style={{ marginRight: "8px" }} />
-                Save version
-            </button>
+            {canEdit && (
+                <button
+                    className="btn w-100 mb-2 d-flex align-items-center justify-content-center"
+                    onClick={saveVersion}
+                    style={buttonStyle}
+                >
+                    <FaSave size={16} style={{ marginRight: "8px" }} />
+                    Save version
+                </button>
+            )}
             <button
                 className="btn w-100 mb-2 d-flex align-items-center justify-content-center"
                 onClick={() => setIsOpen(!isOpen)}
@@ -97,13 +99,15 @@ const VersionHistory = ({ socketRef, roomId, onRestore }) => {
                             </div>
                             <div>{version.created_by}</div>
                             <div>{new Date(version.created_at).toLocaleString()}</div>
-                            <button
-                                className="btn btn-sm p-0 mt-1"
-                                onClick={() => restoreVersion(version)}
-                                style={{ color: "#88c0d0", border: "none" }}
-                            >
-                                Restore
-                            </button>
+                            {canEdit && (
+                                <button
+                                    className="btn btn-sm p-0 mt-1"
+                                    onClick={() => restoreVersion(version)}
+                                    style={{ color: "#88c0d0", border: "none" }}
+                                >
+                                    Restore
+                                </button>
+                            )}
                         </div>
                     ))}
                 </div>

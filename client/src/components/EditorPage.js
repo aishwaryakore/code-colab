@@ -1,16 +1,21 @@
-import React, { useEffect, useState, useRef } from 'react'
+import React, { useCallback, useEffect, useState, useRef } from 'react'
 import Client from './Client'
 import Editor from './Editor'
 import { initSocket } from '../Socket'
 import { useLocation, useParams, useNavigate, Navigate } from 'react-router-dom'
 import { toast } from "react-hot-toast";
 import { FaSignOutAlt } from "react-icons/fa";
-import { FaRegClipboard } from "react-icons/fa";
+import { FaCog, FaLock, FaRegClipboard } from "react-icons/fa";
 import Terminal from './Terminal'
 import VersionHistory from './VersionHistory'
+import RoomSettings from './RoomSettings'
 
 const EditorPage = () => {
     const [members, setMembers] = useState([])
+    const [room, setRoom] = useState({}); // name, isPrivate, and your role
+    const [showSettings, setShowSettings] = useState(false);
+    const closeSettings = useCallback(() => setShowSettings(false), []);
+    const canEdit = room.role !== "viewer";
 
     const { roomId } = useParams();
 
@@ -51,6 +56,10 @@ const EditorPage = () => {
                 toast.error(message);
                 navigate("/");
             });
+
+            // sent when you join, and whenever the owner changes something
+            socketRef.current.on("room-info", setRoom);
+            socketRef.current.on("members-changed", ({ clients }) => setMembers(clients));
 
             socketRef.current.on(
                 "joined",
@@ -115,6 +124,21 @@ const EditorPage = () => {
                         style={{ maxWidth: "100px" }}
                     />
                     <hr style={{ borderColor: "#4c566a", marginTop: "0.5rem" }} />
+                    {room.name && (
+                        <div className="px-2 mb-3" style={{ overflowWrap: "anywhere" }}>
+                            <strong>
+                                {room.isPrivate && (
+                                    <FaLock title="Private" size={12} className="me-2" />
+                                )}
+                                {room.name}
+                            </strong>
+                        </div>
+                    )}
+                    {!canEdit && (
+                        <div className="px-2 mb-3" style={{ color: "#ebcb8b" }}>
+                            You can view this room, but not edit it.
+                        </div>
+                    )}
                     <div className="d-flex flex-column flex-grow-1 overflow-auto px-2">
                         <span className="mb-2" style={{ fontWeight: "500" }}>
                             Members
@@ -126,6 +150,7 @@ const EditorPage = () => {
                                 color={member.color}
                                 avatarUrl={member.avatarUrl}
                                 isGuest={member.isGuest}
+                                role={member.role}
                             />
                         ))}
                     </div>
@@ -134,10 +159,26 @@ const EditorPage = () => {
                         <VersionHistory
                             socketRef={socketRef}
                             roomId={roomId}
+                            canEdit={canEdit}
                             onRestore={(code) => editorRef.current.setValue(code)}
                         />
                     )}
                     <div className="mt-auto mb-3 px-2">
+                        {room.role === "owner" && (
+                            <button
+                                className="btn w-100 mb-2 d-flex align-items-center justify-content-center"
+                                onClick={() => setShowSettings(true)}
+                                style={{
+                                    backgroundColor: "#4c566a",
+                                    border: "none",
+                                    color: "#eceff4",
+                                    fontWeight: "bold",
+                                }}
+                            >
+                                <FaCog size={18} style={{ marginRight: "8px" }} />
+                                Settings
+                            </button>
+                        )}
                         <button
                             className="btn w-100 mb-2 d-flex align-items-center justify-content-center"
                             onClick={copyRoomId}
@@ -173,6 +214,9 @@ const EditorPage = () => {
                     style={{ backgroundColor: "#2e3440", color: "#eceff4" }}
                 >
                     <Editor
+                        // start with a fresh copy if your access changes
+                        key={canEdit ? "edit" : "view"}
+                        canEdit={canEdit}
                         socketRef={socketRef}
                         editorRef={editorRef}
                         roomId={roomId}
@@ -182,10 +226,18 @@ const EditorPage = () => {
                         }}
                     />
                     {socketRef.current  && (
-                        <Terminal socketRef={socketRef} roomId={roomId} codeRef={codeRef} />
+                        <Terminal
+                            socketRef={socketRef}
+                            roomId={roomId}
+                            codeRef={codeRef}
+                            canEdit={canEdit}
+                        />
                     )}
                 </div>
             </div>
+            {showSettings && room.role === "owner" && (
+                <RoomSettings roomId={roomId} onClose={closeSettings} />
+            )}
         </div>
     )
 

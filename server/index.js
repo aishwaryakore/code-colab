@@ -8,8 +8,11 @@ const { initDb } = require("./db");
 const store = require("./roomStore");
 const { startRun, finishRun } = require("./runLimiter");
 const auth = require("./auth");
+const access = require("./roomAccess");
+const { createRoomRoutes } = require("./roomRoutes");
 
 app.use("/auth", auth.router);
+app.use("/rooms", createRoomRoutes((roomId) => refreshAccess(roomId)));
 
 const server = http.createServer(app);
 const io = new Server(server);
@@ -44,15 +47,47 @@ const getAllConnectedClients = (roomId) => {
                 color: io.sockets.sockets.get(socketId)?.data.color,
                 avatarUrl: io.sockets.sockets.get(socketId)?.data.user?.avatarUrl,
                 isGuest: !io.sockets.sockets.get(socketId)?.data.user,
+                role: io.sockets.sockets.get(socketId)?.data.roles.get(roomId),
             };
         }
     );
+};
+
+const sendRoomInfo = (socket, roomId, room) =>
+    socket.emit("room-info", {
+        name: room.name,
+        isPrivate: room.isPrivate,
+        role: socket.data.roles.get(roomId),
+    });
+
+const refuse = (socket, message) => {
+    socket.emit("room-error", { message });
+    socket.disconnect();
+};
+
+// The owner changed something: update everyone who is in the room right now
+const refreshAccess = async (roomId) => {
+    const room = await access.getRoom(roomId);
+    if (!room) return;
+    for (const socketId of [...(io.sockets.adapter.rooms.get(roomId) || [])]) {
+        const socket = io.sockets.sockets.get(socketId);
+        if (!socket) continue;
+        const role = access.getRole(room, socket.data.user);
+        if (!role) {
+            refuse(socket, "You no longer have access to this room");
+            continue;
+        }
+        socket.data.roles.set(roomId, role);
+        sendRoomInfo(socket, roomId, room);
+    }
+    io.to(roomId).emit("members-changed", { clients: getAllConnectedClients(roomId) });
 };
 
 // Find out who is connecting. Without a valid session, they are a guest.
 io.use(async (socket, next) => {
     try {
         socket.data.user = await auth.findUser(socket.handshake.auth?.token);
+        socket.data.roles = new Map(); // room -> what this person may do there
         next();
     } catch (err) {
         console.error("Could not check the session:", err.message);
@@ -63,10 +98,13 @@ io.use(async (socket, next) => {
 io.on("connection", (socket) => {
     console.log(`User is connected : ${socket.id}`);
 
+    const isInRoom = (roomId) => socket.data.roles.has(roomId);
+    const canEdit = (roomId) => ["owner", "editor"].includes(socket.data.roles.get(roomId));
+
     // Runs a version-history request and replies to the client that asked
     const reply = async (roomId, ack, action) => {
         if (typeof ack !== "function") return;
-        if (!socket.rooms.has(roomId)) return ack({ error: "Join the room first" });
+        if (!isInRoom(roomId)) return ack({ error: "Join the room first" });
         try {
             ack(await action());
         } catch (err) {
@@ -80,14 +118,33 @@ io.on("connection", (socket) => {
         const username =
             socket.data.user?.username || String(typedName || "").trim().slice(0, 40) || "Guest";
 
+        if (typeof roomId !== "string" || !roomId.trim() || roomId.length > 100) {
+            return refuse(socket, "That room ID isn't valid");
+        }
+
+        let room, role;
         try {
-            await store.loadRoom(roomId);
+            await access.createRoom(roomId, socket.data.user);
+            role = access.getRole(await access.getRoom(roomId), socket.data.user);
+            if (role) {
+                await store.loadRoom(roomId);
+                // check again, in case access changed while the room was loading
+                room = await access.getRoom(roomId);
+                role = access.getRole(room, socket.data.user);
+            }
         } catch (err) {
             console.error("Could not load room:", err.message);
-            socket.emit("room-error", { message: "Could not load this room" });
-            return;
+            return refuse(socket, "Could not load this room");
         }
         if (!socket.connected) return; // left while the room was loading
+        if (!role) {
+            return refuse(
+                socket,
+                socket.data.user
+                    ? "This room is private. Ask its owner for an invite link."
+                    : "This room is private. Sign in and use an invite link to join."
+            );
+        }
 
         // give this person a color nobody else in the room is using
         const others = getAllConnectedClients(roomId);
@@ -97,7 +154,9 @@ io.on("connection", (socket) => {
             COLORS[others.length % COLORS.length];
 
         userSocketMap[socket.id] = username;
+        socket.data.roles.set(roomId, role);
         socket.join(roomId);
+        sendRoomInfo(socket, roomId, room);
         const clients = getAllConnectedClients(roomId);
         io.to(roomId).emit("joined", {
             clients,
@@ -108,7 +167,7 @@ io.on("connection", (socket) => {
 
     // The browser says what it already has. We reply with what it is missing.
     socket.on("yjs-sync", ({ roomId, clientState }, ack) => {
-        if (typeof ack !== "function" || !socket.rooms.has(roomId)) return;
+        if (typeof ack !== "function" || !isInRoom(roomId)) return;
         try {
             ack(store.getSyncData(roomId, clientState));
         } catch (err) {
@@ -118,7 +177,7 @@ io.on("connection", (socket) => {
 
     // One small change from a user: merge it, then pass it on
     socket.on("yjs-update", ({ roomId, update }) => {
-        if (!socket.rooms.has(roomId)) return;
+        if (!canEdit(roomId)) return;
         try {
             store.applyUpdate(roomId, update);
         } catch (err) {
@@ -130,7 +189,7 @@ io.on("connection", (socket) => {
 
     // Cursor positions are only passed along, never saved
     socket.on("cursor-update", ({ roomId, cursorId, update }) => {
-        if (!socket.rooms.has(roomId)) return;
+        if (!isInRoom(roomId)) return;
         socket.data.cursorId = cursorId; // so we can remove it when they leave
         socket.in(roomId).emit("cursor-update", { update });
     });
@@ -144,10 +203,11 @@ io.on("connection", (socket) => {
 
     socket.on("save-version", ({ roomId, label }, ack) =>
         reply(roomId, ack, async () => {
+            if (!canEdit(roomId)) return { error: "You can only view this room" };
             const name = String(label || "").trim().slice(0, 100) || "Saved version";
             const username = userSocketMap[socket.id];
             const author = socket.data.user ? username : `${username} (guest)`;
-            const saved = await store.saveVersion(roomId, name, author);
+            const saved = await store.saveVersion(roomId, name, author, socket.data.user?.id);
             if (saved) io.to(roomId).emit("versions-changed");
             return { saved };
         })
@@ -182,7 +242,8 @@ io.on("connection", (socket) => {
     });
 
     socket.on("execute-code", async ({ roomId, code, language = "javascript" }, ack) => {
-        if (typeof ack !== "function" || !socket.rooms.has(roomId)) return;
+        if (typeof ack !== "function" || !isInRoom(roomId)) return;
+        if (!canEdit(roomId)) return ack({ error: "You can only view this room" });
 
         // Signed-in people get their own limit. Guests share one per address.
         const { user } = socket.data;

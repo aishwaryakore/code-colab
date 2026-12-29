@@ -1,12 +1,14 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import toast from "react-hot-toast";
 import HomePage from "./HomePage";
 import { useAuth } from "../AuthContext";
+import { callRooms } from "../api";
 
 const mockNavigate = jest.fn();
 jest.mock("react-router-dom", () => ({ useNavigate: () => mockNavigate }), {
     virtual: true,
 });
+jest.mock("../api", () => ({ callRooms: jest.fn() }));
 jest.mock("../AuthContext", () => ({ useAuth: jest.fn() }));
 
 const guest = { user: null, isSigningIn: false, signIn: jest.fn(), signOut: jest.fn() };
@@ -16,6 +18,9 @@ beforeEach(() => {
     jest.spyOn(toast, "error").mockImplementation(() => {});
     jest.spyOn(toast, "success").mockImplementation(() => {});
     useAuth.mockReturnValue(guest);
+    callRooms.mockReset().mockResolvedValue({ rooms: [] });
+    sessionStorage.clear();
+    window.location.hash = "";
 });
 
 const roomInput = () => screen.getByPlaceholderText("Room ID");
@@ -55,9 +60,12 @@ test("guests can start signing in with GitHub", () => {
     expect(guest.signIn).toHaveBeenCalled();
 });
 
-test("signed-in people join with their GitHub name", () => {
-    useAuth.mockReturnValue({ ...guest, user: { username: "ann-dev", avatarUrl: "a.png" } });
+const signedIn = { ...guest, user: { username: "ann-dev", avatarUrl: "a.png" } };
+
+test("signed-in people join with their GitHub name", async () => {
+    useAuth.mockReturnValue(signedIn);
     render(<HomePage />);
+    await screen.findByText(/No rooms yet/);
     expect(screen.queryByPlaceholderText("Username")).toBeNull();
 
     fireEvent.change(roomInput(), { target: { value: "my-room" } });
@@ -65,4 +73,36 @@ test("signed-in people join with their GitHub name", () => {
     expect(mockNavigate).toHaveBeenCalledWith("/editor/my-room", {
         state: { username: "ann-dev" },
     });
+});
+
+test("signed-in people see their rooms and can open one", async () => {
+    useAuth.mockReturnValue(signedIn);
+    callRooms.mockResolvedValue({
+        rooms: [{ id: "room-1", name: "Interview prep", isPrivate: true, role: "owner" }],
+    });
+    render(<HomePage />);
+    fireEvent.click(await screen.findByText("Interview prep"));
+    expect(mockNavigate).toHaveBeenCalledWith("/editor/room-1", {
+        state: { username: "ann-dev" },
+    });
+});
+
+test("an invite link waits until the person has signed in", async () => {
+    window.location.hash = "#invite=secret";
+    const { rerender } = render(<HomePage />);
+    expect(screen.getByText(/You've been invited/)).toBeInTheDocument();
+    expect(window.location.hash).toBe("");
+    expect(callRooms).not.toHaveBeenCalled();
+
+    callRooms.mockImplementation(async (method) =>
+        method === "POST" ? { roomId: "room-1" } : { rooms: [] }
+    );
+    useAuth.mockReturnValue(signedIn);
+    rerender(<HomePage />);
+    await waitFor(() =>
+        expect(mockNavigate).toHaveBeenCalledWith("/editor/room-1", {
+            state: { username: "ann-dev" },
+        })
+    );
+    expect(callRooms).toHaveBeenCalledWith("POST", "/accept-invite", { token: "secret" });
 });

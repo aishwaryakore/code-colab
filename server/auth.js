@@ -2,14 +2,13 @@ const crypto = require("node:crypto");
 const express = require("express");
 const axios = require("axios");
 const { pool } = require("./db");
+const { APP_URL, allowApp } = require("./cors");
 
 // The tests replace these with a fake GitHub
 const GITHUB_URL = process.env.GITHUB_URL || "https://github.com";
 const GITHUB_API_URL = process.env.GITHUB_API_URL || "https://api.github.com";
 const CLIENT_ID = process.env.GITHUB_CLIENT_ID?.trim();
 const CLIENT_SECRET = process.env.GITHUB_CLIENT_SECRET?.trim();
-// Where the React app runs. People are only ever sent back to this address.
-const APP_URL = (process.env.CLIENT_URL || "http://localhost:3000").trim().replace(/\/+$/, "");
 
 const SESSION_DAYS = 30;
 const LOGIN_CODE_MS = 60 * 1000;
@@ -97,20 +96,7 @@ const cookieOptions = {
 };
 
 const router = express.Router();
-router.use(express.json({ limit: "10kb" }));
-
-// Only our own React app may call these from a browser
-router.use((req, res, next) => {
-    res.set({
-        "Access-Control-Allow-Origin": APP_URL,
-        "Access-Control-Allow-Headers": "Authorization, Content-Type",
-        "Access-Control-Allow-Methods": "GET, POST, DELETE",
-        "Cache-Control": "no-store",
-        Vary: "Origin",
-    });
-    if (req.method === "OPTIONS") return res.sendStatus(204);
-    next();
-});
+router.use(allowApp, express.json({ limit: "10kb" }));
 
 const sendBack = (res, result) =>
     res.redirect(`${APP_URL}/#${new URLSearchParams(result).toString()}`);
@@ -204,4 +190,4 @@ router.use((err, req, res, next) => {
     res.status(err.status || 500).json({ error: "Something went wrong. Please try again." });
 });
 
-module.exports = { router, findUser };
+module.exports = { router, findUser, getToken };

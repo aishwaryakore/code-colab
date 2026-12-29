@@ -1,7 +1,7 @@
 import React from 'react';
 import Avatar from 'react-avatar';
 
-function Client({ username, color, avatarUrl, isGuest }) {
+function Client({ username, color, avatarUrl, isGuest, role }) {
 
     return (
         <div className="d-flex align-items-center mb-3">
@@ -18,7 +18,11 @@ function Client({ username, color, avatarUrl, isGuest }) {
             />
             <div className="mx-2" style={{ minWidth: 0 }}>
                 <div className="text-truncate">{username.toString()}</div>
-                {isGuest && <small style={{ opacity: 0.7 }}>Guest</small>}
+                {(isGuest || role !== "editor") && (
+                    <small style={{ opacity: 0.7 }}>
+                        {isGuest ? "Guest" : role === "owner" ? "Owner" : "View only"}
+                    </small>
+                )}
             </div>
         </div>
     );
