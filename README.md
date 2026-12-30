@@ -107,6 +107,19 @@ cd client && npm test
 
 The server tests start the real server with a real PostgreSQL database and connect several people to it. They cover edits made at the same time, reconnecting, permissions, sign-in and run limits. GitHub and the code runner are replaced with fakes. Both sets of tests run on GitHub Actions for every push to `main` and every pull request.
 
+## Load test
+
+How many people can type at once before edits become slow? A level passes if 95% of edits arrive within 150 ms, nothing is lost and everyone ends up with the same code.
+
+| Situation | People | p95 | Edits delivered per second |
+|---|---|---|---|
+| Rooms of 2 people | 4,000 | 52 ms | 20,000 |
+| Everyone in one room | 100 | 68 ms | 49,000 |
+
+These are the highest levels that passed in both of two runs, showing the slower p95. Each person types 5 letters a second. The server was one Node.js process on an Apple M3 laptop, with the simulated people on the same computer, so internet delay is not included.
+
+Run it yourself with `cd server && npm run loadtest`.
+
 ## Project structure
 
 ```

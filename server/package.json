@@ -8,6 +8,7 @@
   "main": "index.js",
   "scripts": {
     "test": "node --test test/*.test.js",
+    "loadtest": "node loadtest/index.js",
     "start": "node index.js",
     "dev": "nodemon index.js"
   },
